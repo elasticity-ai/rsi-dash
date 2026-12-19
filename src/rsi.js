@@ -1,11 +1,10 @@
 import * as Plot from "@observablehq/plot";
-import { el, checkboxControl, segmentedControl, selectControl } from "./components.js";
+import { el, segmentedControl, selectControl } from "./components.js";
 import { buildHash, replaceParams } from "./router.js";
-import { csv } from "d3";
+import { csv, extent, ticks as linearTicks } from "d3";
 import { plotStyle, getPlotTheme } from "./theme.js";
 import { defaults, extendedDefaults, openAIReference, feedback, historyBeforeToday, simulate } from "./rsi-model.js";
 
-const openAIColor = "#10a37f";
 const scores = csv("data/openai-eci.csv");
 
 export const rsiDashboard = {
@@ -18,15 +17,15 @@ export const rsiDashboard = {
 
 // Positions in the diagram's 540 × 470 coordinate space.
 const variables = {
-  A: ["Efficiency", "Algorithmic efficiency", 315, 279, "#2563eb"],
-  C: ["Capabilities", "AI capabilities (ECI)", 315, 393, "#7c3aed"],
-  R: ["R&D effort", "R&D effort", 315, 77, "#0e8877"],
-  flow: ["Improvements", "Algorithmic improvements", 315, 190, "#0284c7"],
-  L: ["R&D labor", "Human R&D labor", 77, 39, "#64748b"],
-  E: ["Experiment Compute", "Experiment Compute", 77, 130, "#b45309"],
-  K: ["Inference", "Inference compute", 77, 221, "#be4777"],
-  T: ["Training", "Training compute", 77, 347, "#b1780c"],
-  D: ["Data", "Training data", 77, 431, "#4d8528"],
+  A: ["Efficiency", "Algorithmic efficiency", 315, 279],
+  C: ["Capabilities", "AI capabilities (ECI)", 315, 393],
+  R: ["R&D effort", "R&D effort", 315, 77],
+  flow: ["Improvements", "Algorithmic improvements", 315, 190],
+  L: ["R&D labor", "Human R&D labor", 77, 39],
+  E: ["Experiment Compute", "Experiment Compute", 77, 130],
+  K: ["Inference", "Inference compute", 77, 221],
+  T: ["Training", "Training compute", 77, 347],
+  D: ["Data", "Training data", 77, 431],
 };
 const extendedKeys = ["C", "A", "R", "flow", "L", "E", "K", "T", "D"];
 const symbol = key => key === "flow" ? "Ȧ" : key;
@@ -65,13 +64,16 @@ function diagram(p, update, simple, keys) {
   const graph = el("div", { class: "rsi-graph" });
   // Paths are fixed; user-supplied values only enter numeric fields.
   graph.innerHTML = `<svg viewBox="0 0 540 470" aria-hidden="true">
-    <defs>${["#8793a6", "#8660cf"].map((color, i) => `<marker id="arrow${i}" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6Z" fill="${color}"/></marker>`).join("")}</defs>
-    ${edges.map(([id, , path]) => {
-      const core = id === "CA" || id === "CR" || id === "RA" || id === "AC";
-      return `<path d="${path}" stroke="${core ? "#8660cf" : "#8793a6"}" stroke-width="1.8" fill="none" marker-end="url(#arrow${+core})"/>`;
-    }).join("")}
-    <path d="${simple ? "M260 219 H280 L270 232Z" : "M306 229 H324 L315 240Z"}" fill="#64748b"/>
-    <text transform="translate(${simple ? "442 232" : "508 177"}) rotate(-90)" text-anchor="middle" dy="-8" fill="#8660cf" font-size="13">AI feedback</text>
+    <defs>
+      <marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+        <path d="M0 0 L6 3 L0 6Z" fill="currentColor"/>
+      </marker>
+    </defs>
+    ${edges.map(([, , path]) =>
+      `<path d="${path}" stroke="currentColor" stroke-width="1.8" fill="none" marker-end="url(#arrow)"/>`
+    ).join("")}
+    <path d="${simple ? "M260 219 H280 L270 232Z" : "M306 229 H324 L315 240Z"}" fill="currentColor"/>
+    <text transform="translate(${simple ? "442 232" : "508 177"}) rotate(-90)" text-anchor="middle" dy="-8" fill="currentColor" font-size="13">AI feedback</text>
   </svg>`;
 
   function field(key, label) {
@@ -91,15 +93,14 @@ function diagram(p, update, simple, keys) {
   }
 
   for (const key of keys) {
-    const [short, name, px, py, color] = variables[key];
+    const [short, name, px, py] = variables[key];
     const [x, y] = simple ? simplePositions[key] : [px, py];
     const kind = ["R", "C"].includes(key) ? "extra growth" : "growth";
     const unit = key === "C" ? "ECI/yr" : "×/yr";
     const node = el("div", { class: "rsi-node", "data-key": key, style: position(x, y) },
-      el("strong", {}, el("i", {}, symbol(key)), short),
+      el("strong", {}, el("span", { class: "rsi-symbol" }, symbol(key)), short),
       key in p ? el("div", {}, field(key, `${name} ${kind} (${unit})`), unit)
         : el("output", { "data-growth": key, "aria-label": name + " modeled growth" }));
-    node.style.setProperty("--series", color);
     graph.append(node);
   }
   for (const [key, name, , x, y] of edges) {
@@ -123,6 +124,39 @@ function format(key, value, growth) {
   return number(Math.exp(value)) + "×";
 }
 
+// Values are stored as natural logs. Place ticks at round multiples in
+// display units, then map their positions back into the model's coordinates.
+function factorTicks(data, y) {
+  const [lo, hi] = extent([0, ...data.map(y)]);
+  const decades = (hi - lo) / Math.LN10;
+  if (decades < 0.001) return [0];
+  if (decades < 0.75) {
+    return linearTicks(Math.exp(lo), Math.exp(hi), 3).map(Math.log);
+  }
+  if (decades < 3) {
+    const ticks = [];
+    for (let power = Math.floor(lo / Math.LN10); power <= hi / Math.LN10; power++) {
+      for (const factor of [1, 2, 5]) {
+        const value = Math.log(factor * 10 ** power);
+        if (value < lo || value > hi) continue;
+        // For wider ranges, keep intermediate ticks only near the outer edges.
+        if (decades > 2 && factor !== 1 && value - lo > 0.3 * Math.LN10 && hi - value > 0.3 * Math.LN10) continue;
+        ticks.push(value);
+      }
+    }
+    return ticks;
+  }
+  // Stay in log space for scenarios that exceed the floating-point range.
+  return linearTicks(lo / Math.LN10, hi / Math.LN10, 4)
+    .map(power => power * Math.LN10);
+}
+
+function factorLabel(logValue) {
+  const power = logValue / Math.LN10;
+  if (power < -3 || power >= 4) return `1e${Math.round(power)}×`;
+  return +Math.exp(logValue).toPrecision(10) + "×";
+}
+
 const left = 55;
 const right = 14;
 // The simulation samples monthly. Use the current calendar month as t = 0.
@@ -138,9 +172,7 @@ const isFactor = key => variables[key] && key !== "C";
 
 function makePlot(rows, base, key, mode, endYear, width, intervention, reference) {
   const eci = key === "C" && mode === "level";
-  const color = variables[key][4];
   const theme = getPlotTheme();
-  const growth = mode === "growth";
   const y = d => d[mode][key];
   const line = { x: "t", y };
   // Include the left-hand limit at the policy date so a jump in growth
@@ -149,30 +181,33 @@ function makePlot(rows, base, key, mode, endYear, width, intervention, reference
   const at = intervention == null ? -1 : path.findIndex(d => d.t === intervention);
   if (at >= 0 && base[at]) path.splice(at, 0, base[at]);
   const start = -historyMonths / 12;
+  const end = monthsThrough(endYear) / 12;
   // Keep both endpoint years visible when the panel is too narrow for every year.
   const span = endYear - firstYear;
   const count = Math.min(span + 1, Math.max(2, Math.floor((width - left - right) / 28)));
   const ticks = Array.from({ length: count }, (_, i) => start + Math.round(i * span / (count - 1)));
+  const unpaced = base.filter(d => d.t >= 0);
   const marks = [
-    Plot.rectX([{ x1: start, x2: 0 }], { x1: "x1", x2: "x2", fill: theme.muted, fillOpacity: 0.07 }),
+    Plot.rectX([{ x1: 0, x2: end }], { x1: "x1", x2: "x2", fill: theme.muted, fillOpacity: 0.07 }),
     intervention > 0 ? Plot.ruleX([intervention], { stroke: theme.muted, strokeDasharray: "2,3", strokeWidth: 1.5 }) : null,
     !eci && Plot.ruleY([0], { stroke: theme.line }),
-    Plot.ruleX([0], { stroke: theme.ink, strokeWidth: 1.8 }),
+    Plot.ruleX([0], { stroke: theme.muted, strokeWidth: 1.4 }),
     Plot.text(["Today"], { x: 0, frameAnchor: "top", dy: -10, text: d => d, fontWeight: 600, fill: theme.ink }),
-    Plot.line(base.filter(d => d.t >= 0), { ...line, stroke: theme.muted, strokeDasharray: "4,4", strokeWidth: 1.5 }),
-    eci && Plot.line(rows.filter(d => d.t <= 0), { ...line, stroke: openAIColor, curve: "step-after", strokeWidth: 2 }),
+    Plot.line(unpaced, { ...line, stroke: theme.muted, strokeDasharray: "4,4", strokeWidth: 1.5 }),
+    eci && Plot.line(rows.filter(d => d.t <= 0), { ...line, stroke: theme.ink, curve: "step-after", strokeWidth: 2 }),
     eci && Plot.dot(reference.frontier, {
-      x: d => d.month / 12, y: "eci", fill: openAIColor, r: 3.3, stroke: theme.bg,
+      x: d => d.month / 12, y: "eci", fill: theme.ink, r: 3.3, stroke: theme.bg,
       title: d => `${d.model} · ${d.date} · ${d.eci} ECI`,
     }),
-    Plot.line(eci ? path.filter(d => d.t >= 0) : path, { ...line, stroke: color, strokeWidth: 2.3 }),
-    Plot.dot(path.filter(d => y(d) != null).slice(-1), { ...line, fill: color, r: 3 }),
+    Plot.line(eci ? path.filter(d => d.t >= 0) : path, { ...line, stroke: theme.ink, strokeWidth: 2.3 }),
+    Plot.dot(path.filter(d => y(d) != null).slice(-1), { ...line, fill: theme.ink, r: 3 }),
   ];
   return Plot.plot({
     width, height: 155, style: plotStyle(true), marginLeft: left, marginRight: right, marginTop: 22, marginBottom: 23,
-    x: { domain: [start, monthsThrough(endYear) / 12], ticks,
+    x: { domain: [start, end], ticks,
       tickFormat: t => String(firstYear + Math.round(t - start)), label: null, tickSize: 0 },
-    y: { grid: true, ticks: 4, label: null, tickSize: 0, tickFormat: v => format(key, v, growth) },
+    y: { grid: true, label: null, tickSize: 0, ...(key === "C" ? { ticks: 4 } :
+      { ticks: factorTicks(path.concat(unpaced), y), tickFormat: factorLabel }) },
     marks: marks.filter(Boolean),
   });
 }
@@ -221,13 +256,19 @@ async function render(page, params, simple) {
     oninput() { month = +slider.value; update(); } });
   const policy = el("section", { class: "rsi-panel rsi-policy" },
     el("div", { class: "rsi-head rsi-row" }, el("strong", {}, "Pacing policy"), date),
-    el("div", { class: "rsi-row rsi-controls" }, slider,
+    el("div", { class: "rsi-controls" },
       selectControl("Experiment Compute", [
         { label: "Keep growing", value: "grow" },
         { label: "Freeze level", value: "freeze" },
         { label: "Stop entirely", value: "stop" },
       ], compute, v => { compute = v; update(); }),
-      checkboxControl("Freeze models used for R&D", freezeModels, v => { freezeModels = v; update(); }))
+      selectControl("Models used for R&D", [
+        { label: "Freeze at policy date", value: "freeze" },
+        { label: "Use latest models", value: "latest" },
+      ], freezeModels ? "freeze" : "latest", v => { freezeModels = v === "freeze"; update(); })),
+    el("details", { class: "rsi-extra", open: month > 0 },
+      el("summary", {}, "Extra tools"),
+      el("label", {}, "Policy start", slider))
   );
   const status = el("div", { class: "rsi-status", "aria-live": "polite" });
   const warning = el("div", { class: "rsi-warning", role: "status" });
@@ -235,7 +276,7 @@ async function render(page, params, simple) {
   const grid = el("div", { class: "rsi-charts" });
   const graph = diagram(p, update, simple, keys);
   const cards = keys.map(key => {
-    const [, name, , , color] = variables[key];
+    const [, name] = variables[key];
     const plot = el("div", { class: "rsi-plot",
       onpointermove(e) {
         const x = e.clientX - plot.getBoundingClientRect().left;
@@ -246,7 +287,7 @@ async function render(page, params, simple) {
     const value = el("output");
     const marker = el("div", { class: "rsi-marker" });
     grid.append(el("section", {},
-      el("strong", {}, el("i", { style: { color } }, symbol(key)), name),
+      el("strong", {}, el("span", { class: "rsi-symbol" }, symbol(key)), name),
       value, plot));
     return { key, value, plot, marker };
   });
@@ -285,7 +326,8 @@ async function render(page, params, simple) {
     month = Math.min(month, futureMonths);
     slider.max = futureMonths;
     slider.value = month;
-    date.textContent = month === 0 ? "Start today" : "Start in " + monthLabel(month);
+    date.textContent = month === 0 ? "" : "From " + monthLabel(month);
+    slider.setAttribute("aria-valuetext", month === 0 ? "Today" : monthLabel(month));
     const settings = { ...p, A: null, flow: null, end: endYear, years: null, mode, compute, models: freezeModels ? "freeze" : "latest", month };
     const standard = { ...preset, end: defaultEnd, mode: "level", compute: "grow", models: "freeze", month: 0 };
     for (const key in settings) if (standard[key] === settings[key]) settings[key] = null;
@@ -364,7 +406,7 @@ async function render(page, params, simple) {
         el("a", { href: "https://github.com/parkerwhitfill/epoch_RRD" }, "Ho & Whitfill · Staff and compute estimates")),
       el("p", {}, el("a", { href: "https://elasticity.institute/rsi-paper.pdf", target: "_blank", rel: "noopener" },
         "Cunningham et al. (2026), The Economics of Recursive Self-Improvement"), " · Figures 2–3, §4.1"),
-      el("p", {}, "Shading marks history. ECI levels show OpenAI’s best score to date. Other histories are modeled. Multiples use a log scale relative to today. Annual growth factors equal exp(g)."),
+      el("p", {}, "Shading marks projections. ECI levels show OpenAI’s best score to date. Other histories are modeled. Multiples use a log scale relative to today. Annual growth factors equal exp(g)."),
       el("p", {}, "ε denotes a constant elasticity. Ȧ accumulates into A. Efficiency growth is Ȧ / A."),
       el("code", {}, simple ?
         "ECI = ECI₀ + ε(A→C) ln A\nC = exp(ECI − ECI₀)\ndA/dt = Ȧ = g_A L^ε(L→Ȧ) E^ε(E→Ȧ) C^ε(C→Ȧ) A^ε(A→Ȧ)" :

@@ -57,12 +57,3 @@ export function selectControl(label, options, value, onChange) {
   );
   return el("label", { class: "control-group" }, label ? el("span", {}, label) : null, sel);
 }
-
-export function checkboxControl(label, checked, onChange) {
-  const inp = el("input", {
-    type: "checkbox",
-    checked,
-    onchange: (e) => onChange(e.target.checked),
-  });
-  return el("label", { class: "ctrl-check" }, inp, el("span", {}, label));
-}
