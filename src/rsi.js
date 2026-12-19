@@ -16,11 +16,14 @@ export const rsiDashboard = {
 };
 
 // Positions in the diagram's 540 × 470 coordinate space.
+// The two algorithm nodes share an anchor at their dividing line.
+const simpleSeam = [270, 226];
+const extendedSeam = [315, 235];
 const variables = {
-  A: ["Algo Efficiency", "Algo Efficiency", 315, 279],
+  A: ["Algo Efficiency", "Algo Efficiency", ...extendedSeam],
   C: ["Capabilities", "AI capabilities (ECI)", 315, 393],
   R: ["R&D effort", "R&D effort", 315, 77],
-  flow: ["Algo Improvements", "Algo Improvements", 315, 190],
+  flow: ["Algo Improvements", "Algo Improvements", ...extendedSeam],
   L: ["R&D labor", "Human R&D labor", 77, 39],
   E: ["Experiment Compute", "Experiment Compute", 77, 130],
   K: ["Inference", "Inference compute", 77, 221],
@@ -29,13 +32,13 @@ const variables = {
 };
 const extendedKeys = ["C", "A", "R", "flow", "L", "E", "K", "T", "D"];
 const symbol = key => key === "flow" ? "Ȧ" : key;
-const simplePositions = { L: [135, 42], E: [405, 42], flow: [270, 173], A: [270, 278], C: [270, 425] };
+const simplePositions = { L: [135, 42], E: [405, 42], flow: simpleSeam, A: simpleSeam, C: [270, 425] };
 const simpleEdges = [
-  ["LA", "L", "flow", "M135 76 L223 136", 179, 106],
-  ["EA", "E", "flow", "M405 76 L317 136", 361, 106],
-  ["AC", "A", "C", "M270 312 V388", 270, 350],
-  ["AA", "A", "flow", "M196 278 H110 Q98 278 98 266 V185 Q98 173 110 173 H193", 98, 225],
-  ["CA", "C", "flow", "M344 425 H430 Q442 425 442 413 V185 Q442 173 430 173 H347", 442, 299],
+  ["LA", "L", "flow", "M135 76 L223 155", 179, 116],
+  ["EA", "E", "flow", "M405 76 L317 155", 361, 116],
+  ["AC", "A", "C", "M270 294 V388", 270, 341],
+  ["AA", "A", "flow", "M196 260 H110 Q98 260 98 248 V204 Q98 192 110 192 H193", 98, 226],
+  ["CA", "C", "flow", "M344 425 H430 Q442 425 442 413 V204 Q442 192 430 192 H347", 442, 308],
 ];
 const extendedEdges = [
   ["LR", "L", "R", "M151 39 L238 63", 194, 51],
@@ -43,9 +46,9 @@ const extendedEdges = [
   ["KR", "K", "R", "M151 221 L238 99", 193, 162],
   ["TC", "T", "C", "M151 347 L238 381", 194, 364],
   ["DC", "D", "C", "M151 431 L238 406", 194, 419],
-  ["RA", "R", "flow", "M315 111 V153", 353, 132],
-  ["AC", "A", "C", "M315 313 V356", 353, 335],
-  ["AA", "A", "flow", "M389 279 H435 Q445 279 445 269 V200 Q445 190 435 190 H392", 445, 235],
+  ["RA", "R", "flow", "M315 111 V164", 353, 138],
+  ["AC", "A", "C", "M315 303 V356", 353, 330],
+  ["AA", "A", "flow", "M389 269 H435 Q445 269 445 259 V211 Q445 201 435 201 H392", 445, 235],
   ["CR", "C", "R", "M389 393 H497 Q509 393 509 381 V89 Q509 77 497 77 H392", 509, 235],
 ];
 
@@ -72,8 +75,7 @@ function diagram(p, update, simple, keys) {
     ${edges.map(([, , , path]) =>
       `<path d="${path}" stroke="currentColor" stroke-width="1.8" fill="none" marker-end="url(#arrow)"/>`
     ).join("")}
-    <path d="${simple ? "M260 219 H280 L270 232Z" : "M306 229 H324 L315 240Z"}" fill="currentColor"/>
-    <text transform="translate(${simple ? "442 232" : "508 177"}) rotate(-90)" text-anchor="middle" dy="-8" fill="currentColor" font-size="13">AI feedback</text>
+    <text transform="translate(${simple ? "442 244" : "508 177"}) rotate(-90)" text-anchor="middle" dy="-8" fill="currentColor" font-size="13">AI feedback</text>
   </svg>`;
 
   function field(key, label) {
