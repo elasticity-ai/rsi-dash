@@ -69,13 +69,6 @@
           picker.append(button);
         });
         select(0);
-        for (const [selector, title] of [[".rsi-notes", "Why these defaults?"], [".rsi-status", "Feedback"]]) {
-          const details = doc.createElement("details");
-          const summary = doc.createElement("summary");
-          summary.textContent = title;
-          details.append(summary, dashboard.querySelector(selector));
-          dashboard.querySelector(".rsi-sidebar").append(details);
-        }
       }
       // Each model change replaces the main page, while Reset replaces its dashboard.
       const main = doc.querySelector("main");

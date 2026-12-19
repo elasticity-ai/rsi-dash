@@ -3,7 +3,7 @@ import { el, segmentedControl, selectControl } from "./components.js";
 import { buildHash, replaceParams } from "./router.js";
 import { csv, extent, ticks as linearTicks } from "d3";
 import { plotStyle, getPlotTheme } from "./theme.js";
-import { defaults, extendedDefaults, openAIReference, feedback, historyBeforeToday, simulate } from "./rsi-model.js";
+import { defaults, extendedDefaults, openAIReference, historyBeforeToday, simulate } from "./rsi-model.js";
 
 const scores = csv("data/openai-eci.csv");
 
@@ -43,8 +43,8 @@ const extendedEdges = [
   ["KR", "K → R", "M151 221 L238 99", 193, 162],
   ["TC", "T → C", "M151 347 L238 381", 194, 364],
   ["DC", "D → C", "M151 431 L238 406", 194, 419],
-  ["RA", "R → Ȧ", "M315 111 V153", 315, 132],
-  ["AC", "A → C", "M315 313 V356", 315, 335],
+  ["RA", "R → Ȧ", "M315 111 V153", 353, 132],
+  ["AC", "A → C", "M315 313 V356", 353, 335],
   ["AA", "A → Ȧ", "M389 279 H435 Q445 279 445 269 V200 Q445 190 435 190 H392", 445, 235],
   ["CR", "C → R", "M389 393 H497 Q509 393 509 381 V89 Q509 77 497 77 H392", 509, 235],
 ];
@@ -185,7 +185,9 @@ function makePlot(rows, base, key, mode, endYear, plot, intervention, reference)
   const end = monthsThrough(endYear) / 12;
   // Keep both endpoint years visible when the panel is too narrow for every year.
   const span = endYear - firstYear;
-  const count = Math.min(span + 1, Math.max(2, Math.floor((width - left - right) / 28)));
+  const yearWidth = (width - left - right) / (end - start);
+  const step = Math.ceil(32 / Math.max(1, yearWidth));
+  const count = Math.max(2, 1 + Math.floor(span / step));
   const ticks = Array.from({ length: count }, (_, i) => start + Math.round(i * span / (count - 1)));
   const unpaced = base.filter(d => d.t >= 0);
   const marks = [
@@ -261,18 +263,16 @@ async function render(page, params, simple) {
   }
   const freezeCompute = computeCheckbox("freeze");
   const stopCompute = computeCheckbox("stop");
-  const policy = el("section", { class: "rsi-panel rsi-policy" },
-    el("div", { class: "rsi-head rsi-row" }, el("strong", {}, "Pacing policy"), date),
+  const policy = el("section", { class: "rsi-panel rsi-policy", "aria-label": "Pacing policy" },
     el("div", { class: "rsi-controls" },
       el("label", {}, freezeCompute, "Freeze experiment compute"),
       el("label", {}, stopCompute, "Stop experiment compute"),
       el("label", {}, el("input", { type: "checkbox", checked: freezeModels,
         onchange() { freezeModels = this.checked; update(); } }), "Freeze models used for R&D")),
     el("details", { class: "rsi-extra", open: month > 0 },
-      el("summary", {}, "Extra tools"),
+      el("summary", {}, "Extra tools", date),
       el("label", {}, "Policy start", slider))
   );
-  const status = el("div", { class: "rsi-status", "aria-live": "polite" });
   const warning = el("div", { class: "rsi-warning", role: "status" });
   const time = el("b");
   const grid = el("div", { class: "rsi-charts" });
@@ -294,19 +294,17 @@ async function render(page, params, simple) {
     return { key, value, plot, marker };
   });
 
-  const defaultsPanel = defaultNotes(reference, simple);
-  if (simple) grid.append(defaultsPanel);
-
   function inspect(month) {
     const offset = month == null ? futureMonths : Math.max(-historyMonths, Math.min(month, futureMonths));
     const index = offset + historyMonths;
     const row = rows[index];
-    time.textContent = offset === 0 ? "Today" : monthLabel(offset);
+    const inspectedDate = offset === 0 ? "Today" : monthLabel(offset);
+    time.textContent = month == null ? "" : inspectedDate;
     for (const output of graph.querySelectorAll("output")) {
       const k = output.dataset.growth;
       output.textContent = row?.growth[k] == null ? "—" :
         format(k, row.growth[k], true) + (k === "C" ? " ECI/yr" : "/yr");
-      output.title = "Modeled growth · " + time.textContent;
+      output.title = "Modeled growth · " + inspectedDate;
     }
     for (const { key, value, plot, marker } of cards) {
       const suffix = key === "C" ? (mode === "growth" ? " ECI/yr" : " ECI") : mode === "growth" && row?.growth[key] != null ? "/yr" : "";
@@ -357,13 +355,6 @@ async function render(page, params, simple) {
     }
     rows = scenario({ month, compute, freezeModels });
     base = scenario();
-    const total = feedback(p);
-    const label = total > 1 ? "Self-sustaining acceleration" : total === 1 ? "At threshold" : "Below threshold";
-    status.replaceChildren(
-      el("div", { class: "rsi-row" }, el("strong", {}, "Unpaced feedback"), el("b", {}, label)),
-      el("div", { class: "rsi-formula" }, simple ? `${p.AA} + ${p.CA} × ${p.AC} = ` : `${p.AA} + ${p.RA} × ${p.CR} × ${p.AC} = `, el("strong", {}, +total.toPrecision(6))),
-      "Self-sustaining above 1."
-    );
     warning.textContent = [rows, base].map((data, i) => data.length <= historyMonths + futureMonths
       ? `${i ? "Unpaced path" : "Paced path"} stops after ${monthLabel(Math.round(data.at(-1).t * 12))}. The model diverges or exceeds numeric limits.` : "").filter(Boolean).join(" ");
     if (past.length < historyMonths) warning.textContent += " Modeled history starts in " + monthLabel(-past.length) + " because the earlier solution is undefined.";
@@ -397,28 +388,13 @@ async function render(page, params, simple) {
     el("div", { class: "rsi-layout" },
       el("div", { class: "rsi-sidebar" },
         policy,
-        el("section", { class: "rsi-panel" },
-          el("div", { class: "rsi-head rsi-row" }, el("strong", {}, "Model"), "Arrows show elasticities"),
-          graph, status)),
-      el("section", { class: "rsi-panel" },
-        el("div", { class: "rsi-head rsi-row" },
-          el("strong", {}, "Time series"), el("span", { class: "rsi-base" }, "Unpaced"), time),
+        el("section", { class: "rsi-panel", "aria-label": "Model" }, graph),
+        modelNotes(reference, simple)),
+      el("section", { class: "rsi-panel", "aria-label": "Time series" },
+        el("div", { class: "rsi-legend" }, time,
+          el("span", {}, "Paced"), el("span", { class: "rsi-base" }, "Unpaced")),
         warning, grid)
-    ),
-    !simple && defaultsPanel,
-    el("details", {}, el("summary", {}, "Equations and sources"),
-      el("p", {}, el("a", { href: "https://epoch.ai/benchmarks/eci" }, "Epoch AI · ECI"), " (OpenAI subset, ",
-        el("a", { href: "https://creativecommons.org/licenses/by/4.0/" }, "CC BY 4.0"), ") · ",
-        el("a", { href: "https://github.com/parkerwhitfill/epoch_RRD" }, "Ho & Whitfill · Staff and compute estimates")),
-      el("p", {}, el("a", { href: "https://elasticity.institute/rsi-paper.pdf", target: "_blank", rel: "noopener" },
-        "Cunningham et al. (2026), The Economics of Recursive Self-Improvement"), " · Figures 2–3, §4.1"),
-      el("p", {}, "Shading marks projections. ECI levels show OpenAI’s best score to date. Other histories are modeled. Multiples use a log scale relative to today. Annual growth factors equal exp(g)."),
-      el("p", {}, "ε denotes a constant elasticity. Ȧ accumulates into A. Efficiency growth is Ȧ / A."),
-      el("code", {}, simple ?
-        "ECI = ECI₀ + ε(A→C) ln A\nC = exp(ECI − ECI₀)\ndA/dt = Ȧ = g_A L^ε(L→Ȧ) E^ε(E→Ȧ) C^ε(C→Ȧ) A^ε(A→Ȧ)" :
-        "ln C = g_C t + ε(A→C) ln A + ε(T→C) ln T + ε(D→C) ln D\nln R = g_R t + Σ ε(X→R) ln X  for X in {L, E, K, C}\ndA/dt = Ȧ = g_A R^ε(R→Ȧ) A^ε(A→Ȧ)"),
-      el("p", {}, "Freezing models fixes research capabilities at the policy date. Stopping experiments sets E to zero. The unpaced path keeps using new models and the original input growth rates."),
-      el("p", {}, "CSV columns give ECI and points per year, or log changes from today and annual growth factors. Zero levels appear as gaps on log plots and −Infinity in the CSV."))
+    )
   ));
   update();
   const observer = new ResizeObserver(() => {
@@ -429,11 +405,11 @@ async function render(page, params, simple) {
   for (const { plot } of cards) observer.observe(plot);
 }
 
-function defaultNotes({ first, latest, slope, initialRate }, simple) {
+function modelNotes({ first, latest, slope, initialRate }, simple) {
   const source = (name, id) => el("a", { href: `data/openai-${id}.csv` }, name);
   const note = (title, ...body) => el("div", {}, el("strong", {}, title), el("p", {}, body));
-  return el("aside", { class: simple ? "rsi-notes" : "rsi-notes rsi-panel" },
-    el("div", { class: "rsi-head" }, el("strong", {}, "Why these defaults?")),
+  return el("details", { class: "rsi-notes" },
+    el("summary", {}, "Defaults, equations and sources"),
     el("div", { class: "rsi-notes-grid" },
       note("OpenAI", source("ECI", "eci"),
         ` rose from ${first.eci} to ${latest.eci} (${latest.model}).`),
@@ -445,5 +421,17 @@ function defaultNotes({ first, latest, slope, initialRate }, simple) {
       : note("Starting pace", "§4.1 assumes efficiency triples annually and gives A and T equal slopes of 6.5."),
       simple ? note("Elasticities", "Split 0.5 equally between L and E. Assume 0.5 self-feedback and 0.5 × 0.09 for C → Ȧ.")
       : note("Elasticities", "Illustrative L, E and K weights of 0.45, 0.45 and 0.10. C → R uses §4.1’s rough uplift estimate.")
-    ));
+    ),
+    el("p", {}, el("a", { href: "https://epoch.ai/benchmarks/eci" }, "Epoch AI · ECI"), " (OpenAI subset, ",
+      el("a", { href: "https://creativecommons.org/licenses/by/4.0/" }, "CC BY 4.0"), ") · ",
+      el("a", { href: "https://github.com/parkerwhitfill/epoch_RRD" }, "Ho & Whitfill · Staff and compute estimates")),
+    el("p", {}, el("a", { href: "https://elasticity.institute/rsi-paper.pdf", target: "_blank", rel: "noopener" },
+      "Cunningham et al. (2026), The Economics of Recursive Self-Improvement"), " · Figures 2–3, §4.1"),
+    el("p", {}, "Shading marks projections. ECI levels show OpenAI’s best score to date. Other histories are modeled. Multiples use a log scale relative to today. Annual growth factors equal exp(g)."),
+    el("p", {}, "ε denotes a constant elasticity. Ȧ accumulates into A. Efficiency growth is Ȧ / A."),
+    el("code", {}, simple ?
+      "ECI = ECI₀ + ε(A→C) ln A\nC = exp(ECI − ECI₀)\ndA/dt = Ȧ = g_A L^ε(L→Ȧ) E^ε(E→Ȧ) C^ε(C→Ȧ) A^ε(A→Ȧ)" :
+      "ln C = g_C t + ε(A→C) ln A + ε(T→C) ln T + ε(D→C) ln D\nln R = g_R t + Σ ε(X→R) ln X  for X in {L, E, K, C}\ndA/dt = Ȧ = g_A R^ε(R→Ȧ) A^ε(A→Ȧ)"),
+    el("p", {}, "Freezing models fixes research capabilities at the policy date. Stopping experiments sets E to zero. The unpaced path keeps using new models and the original input growth rates."),
+    el("p", {}, "CSV columns give ECI and points per year, or log changes from today and annual growth factors. Zero levels appear as gaps on log plots and −Infinity in the CSV."));
 }

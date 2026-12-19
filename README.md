@@ -4,7 +4,7 @@
 
 Explore AI research feedback and compare pacing policies using two models adapted from Cunningham et al., *The Economics of Recursive Self-Improvement* (July 2026). These are illustrative scenarios. Only the historical ECI levels are observed.
 
-The simple model feeds labor, experiment compute and deployed capabilities directly into algorithmic improvements. The extended model includes a research aggregator, inference compute, training compute and data. In both, improvements accumulate into algorithmic efficiency. The **Equations and sources** section describes the assumptions. **Copy link** preserves a scenario and **CSV** exports both paths.
+The simple model feeds labor, experiment compute and deployed capabilities directly into algorithmic improvements. The extended model includes a research aggregator, inference compute, training compute and data. In both, improvements accumulate into algorithmic efficiency. The **Defaults, equations and sources** section describes the assumptions. **Copy link** preserves a scenario and **CSV** exports both paths.
 
 ## Local development
 
