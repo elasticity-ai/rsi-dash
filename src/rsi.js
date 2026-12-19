@@ -17,10 +17,10 @@ export const rsiDashboard = {
 
 // Positions in the diagram's 540 × 470 coordinate space.
 const variables = {
-  A: ["Efficiency", "Algorithmic efficiency", 315, 279],
+  A: ["Algo Efficiency", "Algo Efficiency", 315, 279],
   C: ["Capabilities", "AI capabilities (ECI)", 315, 393],
   R: ["R&D effort", "R&D effort", 315, 77],
-  flow: ["Improvements", "Algorithmic improvements", 315, 190],
+  flow: ["Algo Improvements", "Algo Improvements", 315, 190],
   L: ["R&D labor", "Human R&D labor", 77, 39],
   E: ["Experiment Compute", "Experiment Compute", 77, 130],
   K: ["Inference", "Inference compute", 77, 221],
@@ -31,22 +31,22 @@ const extendedKeys = ["C", "A", "R", "flow", "L", "E", "K", "T", "D"];
 const symbol = key => key === "flow" ? "Ȧ" : key;
 const simplePositions = { L: [135, 42], E: [405, 42], flow: [270, 173], A: [270, 278], C: [270, 425] };
 const simpleEdges = [
-  ["LA", "L → Ȧ", "M135 76 L223 136", 179, 106],
-  ["EA", "E → Ȧ", "M405 76 L317 136", 361, 106],
-  ["AC", "A → C", "M270 312 V388", 270, 350],
-  ["AA", "A → Ȧ", "M196 278 H110 Q98 278 98 266 V185 Q98 173 110 173 H193", 98, 225],
-  ["CA", "C → Ȧ", "M344 425 H430 Q442 425 442 413 V185 Q442 173 430 173 H347", 442, 299],
+  ["LA", "L", "flow", "M135 76 L223 136", 179, 106],
+  ["EA", "E", "flow", "M405 76 L317 136", 361, 106],
+  ["AC", "A", "C", "M270 312 V388", 270, 350],
+  ["AA", "A", "flow", "M196 278 H110 Q98 278 98 266 V185 Q98 173 110 173 H193", 98, 225],
+  ["CA", "C", "flow", "M344 425 H430 Q442 425 442 413 V185 Q442 173 430 173 H347", 442, 299],
 ];
 const extendedEdges = [
-  ["LR", "L → R", "M151 39 L238 63", 194, 51],
-  ["ER", "E → R", "M151 130 L238 80", 194, 105],
-  ["KR", "K → R", "M151 221 L238 99", 193, 162],
-  ["TC", "T → C", "M151 347 L238 381", 194, 364],
-  ["DC", "D → C", "M151 431 L238 406", 194, 419],
-  ["RA", "R → Ȧ", "M315 111 V153", 353, 132],
-  ["AC", "A → C", "M315 313 V356", 353, 335],
-  ["AA", "A → Ȧ", "M389 279 H435 Q445 279 445 269 V200 Q445 190 435 190 H392", 445, 235],
-  ["CR", "C → R", "M389 393 H497 Q509 393 509 381 V89 Q509 77 497 77 H392", 509, 235],
+  ["LR", "L", "R", "M151 39 L238 63", 194, 51],
+  ["ER", "E", "R", "M151 130 L238 80", 194, 105],
+  ["KR", "K", "R", "M151 221 L238 99", 193, 162],
+  ["TC", "T", "C", "M151 347 L238 381", 194, 364],
+  ["DC", "D", "C", "M151 431 L238 406", 194, 419],
+  ["RA", "R", "flow", "M315 111 V153", 353, 132],
+  ["AC", "A", "C", "M315 313 V356", 353, 335],
+  ["AA", "A", "flow", "M389 279 H435 Q445 279 445 269 V200 Q445 190 435 190 H392", 445, 235],
+  ["CR", "C", "R", "M389 393 H497 Q509 393 509 381 V89 Q509 77 497 77 H392", 509, 235],
 ];
 
 function position(x, y) {
@@ -69,7 +69,7 @@ function diagram(p, update, simple, keys) {
         <path d="M0 0 L6 3 L0 6Z" fill="currentColor"/>
       </marker>
     </defs>
-    ${edges.map(([, , path]) =>
+    ${edges.map(([, , , path]) =>
       `<path d="${path}" stroke="currentColor" stroke-width="1.8" fill="none" marker-end="url(#arrow)"/>`
     ).join("")}
     <path d="${simple ? "M260 219 H280 L270 232Z" : "M306 229 H324 L315 240Z"}" fill="currentColor"/>
@@ -98,12 +98,13 @@ function diagram(p, update, simple, keys) {
     const kind = ["R", "C"].includes(key) ? "extra growth" : "growth";
     const unit = key === "C" ? "ECI/yr" : "×/yr";
     const node = el("div", { class: "rsi-node", "data-key": key, style: position(x, y) },
-      el("strong", {}, el("span", { class: "rsi-symbol" }, symbol(key)), short),
+      el("strong", {}, short),
       key in p ? el("div", {}, field(key, `${name} ${kind} (${unit})`), unit)
         : el("output", { "data-growth": key, "aria-label": name + " modeled growth" }));
     graph.append(node);
   }
-  for (const [key, name, , x, y] of edges) {
+  for (const [key, from, to, , x, y] of edges) {
+    const name = `${variables[from][0]} → ${variables[to][0]}`;
     graph.append(el("div", { class: "rsi-edge", style: position(x, y) }, field(key, name + " elasticity")));
   }
   return graph;
@@ -171,8 +172,9 @@ const isFactor = key => variables[key] && key !== "C";
 function makePlot(rows, base, key, mode, endYear, plot, intervention, reference) {
   const { clientWidth: width, clientHeight: height } = plot;
   const eci = key === "C" && mode === "level";
-  const left = key === "C" ? 36 : 50;
-  const right = key === "C" ? 68 : 14;
+  // Reserve the same space for tick labels and the ECI endpoint in every panel.
+  const left = 46;
+  const right = 60;
   const theme = getPlotTheme();
   const y = d => d[mode][key];
   const line = { x: "t", y };
@@ -185,8 +187,9 @@ function makePlot(rows, base, key, mode, endYear, plot, intervention, reference)
   const end = monthsThrough(endYear) / 12;
   // Keep both endpoint years visible when the panel is too narrow for every year.
   const span = endYear - firstYear;
+  const years = Array.from({ length: span + 1 }, (_, i) => start + i);
   const yearWidth = (width - left - right) / (end - start);
-  const step = Math.ceil(32 / Math.max(1, yearWidth));
+  const step = Math.ceil(29 / Math.max(1, yearWidth));
   const count = Math.max(2, 1 + Math.floor(span / step));
   const ticks = Array.from({ length: count }, (_, i) => start + Math.round(i * span / (count - 1)));
   const unpaced = base.filter(d => d.t >= 0);
@@ -195,6 +198,7 @@ function makePlot(rows, base, key, mode, endYear, plot, intervention, reference)
   const showEndpoint = key === "C" && last?.t === end && y(last) != null;
   const marks = [
     Plot.rectX([{ x1: 0, x2: end }], { x1: "x1", x2: "x2", fill: theme.muted, fillOpacity: 0.07 }),
+    Plot.ruleX(years, { className: "rsi-years", stroke: theme.grid, strokeWidth: 1 }),
     intervention > 0 ? Plot.ruleX([intervention], { stroke: theme.muted, strokeDasharray: "2,3", strokeWidth: 1.5 }) : null,
     !eci && Plot.ruleY([0], { stroke: theme.line }),
     Plot.ruleX([0], { stroke: theme.muted, strokeWidth: 1.4 }),
@@ -210,7 +214,7 @@ function makePlot(rows, base, key, mode, endYear, plot, intervention, reference)
     showEndpoint && Plot.text([last], {
       ...line, className: "rsi-endpoint", textAnchor: "start", dx: 8,
       text: d => Math.abs(y(d)) < 1000 ? format(key, y(d)) : number(y(d)),
-      fontWeight: 600, fontSize: 16, fill: theme.ink,
+      fontWeight: 600, fontSize: 15, fill: theme.ink,
     }),
   ];
   return Plot.plot({
@@ -299,7 +303,7 @@ async function render(page, params, simple) {
     const marker = el("div", { class: "rsi-marker" });
     const title = document.createTextNode(name);
     grid.append(el("section", {},
-      el("strong", {}, el("span", { class: "rsi-symbol" }, symbol(key)), title),
+      el("strong", {}, title),
       value, plot));
     return { key, title, value, plot, marker };
   });
@@ -400,7 +404,7 @@ async function render(page, params, simple) {
       el("div", { class: "rsi-sidebar" },
         policy,
         el("section", { class: "rsi-panel", "aria-labelledby": "model-title" },
-          el("h2", { id: "model-title" }, "Model"), graph, modelNotes(reference, simple))),
+          el("h2", { id: "model-title" }, "Model"), graph, modelNotes(reference, simple, keys))),
       el("section", { class: "rsi-panel", "aria-labelledby": "outcomes-title" },
         el("div", { class: "rsi-legend" }, el("h2", { id: "outcomes-title" }, "Outcomes"), time,
           el("span", {}, "Paced"), el("span", { class: "rsi-base" }, "Unpaced")),
@@ -416,7 +420,7 @@ async function render(page, params, simple) {
   for (const { plot } of cards) observer.observe(plot);
 }
 
-function modelNotes({ first, latest, slope, initialRate }, simple) {
+function modelNotes({ first, latest, slope, initialRate }, simple, keys) {
   const source = (name, id) => el("a", { href: `data/openai-${id}.csv` }, name);
   const note = (title, ...body) => el("div", {}, el("strong", {}, title), el("p", {}, body));
   return el("details", { class: "rsi-notes" },
@@ -439,6 +443,7 @@ function modelNotes({ first, latest, slope, initialRate }, simple) {
     el("p", {}, el("a", { href: "https://elasticity.institute/rsi-paper.pdf", target: "_blank", rel: "noopener" },
       "Cunningham et al. (2026), The Economics of Recursive Self-Improvement"), " · Figures 2–3, §4.1"),
     el("p", {}, "Shading marks projections. ECI levels show OpenAI’s best score to date. Other histories are modeled. Multiples use a log scale relative to today. Annual growth factors equal exp(g)."),
+    el("p", {}, keys.map(k => `${symbol(k)} = ${variables[k][1]}`).join(" · ")),
     el("p", {}, "ε denotes a constant elasticity. Ȧ accumulates into A. Efficiency growth is Ȧ / A."),
     el("code", {}, simple ?
       "ECI = ECI₀ + ε(A→C) ln A\nC = exp(ECI − ECI₀)\ndA/dt = Ȧ = g_A L^ε(L→Ȧ) E^ε(E→Ȧ) C^ε(C→Ȧ) A^ε(A→Ȧ)" :

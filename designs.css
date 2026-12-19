@@ -24,6 +24,7 @@
 [data-design=focus] .rsi-sidebar { padding: 0; border: 0; }
 [data-design=focus] .rsi-charts { grid-template-columns: 1fr; gap: 0; }
 [data-design=focus] .rsi-layout > .rsi-panel { display: flex; flex-direction: column; }
+[data-design=focus] .rsi-charts .selected [aria-label="x-axis tick label"] { visibility: visible; }
 [data-design=focus] .rsi-charts section { border: 0; padding: 24px 0 12px; }
 [data-design=focus] .rsi-charts section:not(.selected) { height: 0; overflow: hidden; padding: 0; }
 [data-design=focus] .selected strong { font-size: 18px; }

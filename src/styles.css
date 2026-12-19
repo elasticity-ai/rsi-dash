@@ -180,7 +180,7 @@ button:focus-visible, select:focus-visible, a:focus-visible {
   color: var(--muted);
 }
 .rsi-node strong { color: var(--ink); font-size: 2.7cqw; white-space: nowrap; }
-.rsi-symbol { font-weight: 600; margin-right: .65em; }
+.rsi-node[data-key="flow"] strong { font-size: 2.48cqw; }
 .rsi-node output { font: 500 2.85cqw/1.4 var(--font-mono); color: var(--ink); }
 .rsi-graph input {
   border: 0;
@@ -199,7 +199,7 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 .rsi-node input { margin-right: 1cqw; }
 .rsi-edge { padding: 2px 0; }
 .rsi-simple .rsi-node:is([data-key="L"], [data-key="E"]) { width: 38%; }
-.rsi:not(.rsi-simple) .rsi-node[data-key="E"] strong { font-size: 2.02cqw; }
+.rsi:not(.rsi-simple) .rsi-node[data-key="E"] strong { font-size: 2.25cqw; }
 
 .rsi-legend { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; font-size: 12px; }
 .rsi-legend b { margin-right: auto; }
@@ -220,10 +220,22 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 .rsi-charts section output { font: 500 12px var(--font-mono); margin-left: 6px; }
 .rsi-plot { grid-column: 1 / -1; height: 154px; position: relative; cursor: crosshair; }
 .rsi-plot svg { display: block; }
+
+/* The last N charts end their columns, even when the last row is incomplete. */
+.rsi-charts section { --year-labels: hidden; }
+.rsi-charts section:last-child { --year-labels: visible; }
+.rsi-plot [aria-label="x-axis tick label"] { visibility: var(--year-labels); }
+@media (min-width: 601px) {
+  .rsi-charts section:nth-last-child(2) { --year-labels: visible; }
+}
+@media (min-width: 1381px) {
+  .rsi:not(.rsi-simple) .rsi-charts section:nth-last-child(3) { --year-labels: visible; }
+}
+
 .rsi-marker { position: absolute; top: 22px; bottom: 23px; border-left: 1px dashed var(--muted); pointer-events: none; }
 .rsi-warning:not(:empty) { background: var(--warn-bg); color: var(--warn-ink); padding: 6px 12px; }
 
-@media (max-width: 1120px) {
+@media (max-width: 1380px) {
   .rsi-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 1050px) {
@@ -246,8 +258,6 @@ button:focus-visible, select:focus-visible, a:focus-visible {
   .subbar h1 { font-size: 18px; }
   .subtabs { width: 100%; order: 1; }
   .view-tools { order: 2; }
-}
-@media (max-width: 480px) {
   .rsi-legend { gap: 6px 10px; }
   .rsi-legend span::before { width: 14px; margin-right: 4px; }
   .rsi-simple .rsi-charts, .rsi-charts { grid-template-columns: 1fr; }
