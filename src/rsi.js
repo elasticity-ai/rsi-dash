@@ -254,18 +254,19 @@ async function render(page, params, simple) {
   const date = el("output");
   const slider = el("input", { type: "range", min: 0, max: futureMonths, value: month, "aria-label": "Months from today until pacing starts",
     oninput() { month = +slider.value; update(); } });
+  function computeCheckbox(value) {
+    return el("input", { type: "checkbox", value,
+      onchange() { compute = this.checked ? value : "grow"; update(); } });
+  }
+  const freezeCompute = computeCheckbox("freeze");
+  const stopCompute = computeCheckbox("stop");
   const policy = el("section", { class: "rsi-panel rsi-policy" },
     el("div", { class: "rsi-head rsi-row" }, el("strong", {}, "Pacing policy"), date),
     el("div", { class: "rsi-controls" },
-      selectControl("Experiment Compute", [
-        { label: "Keep growing", value: "grow" },
-        { label: "Freeze level", value: "freeze" },
-        { label: "Stop entirely", value: "stop" },
-      ], compute, v => { compute = v; update(); }),
-      selectControl("Models used for R&D", [
-        { label: "Freeze at policy date", value: "freeze" },
-        { label: "Use latest models", value: "latest" },
-      ], freezeModels ? "freeze" : "latest", v => { freezeModels = v === "freeze"; update(); })),
+      el("label", {}, freezeCompute, "Freeze experiment compute"),
+      el("label", {}, stopCompute, "Stop experiment compute"),
+      el("label", {}, el("input", { type: "checkbox", checked: freezeModels,
+        onchange() { freezeModels = this.checked; update(); } }), "Freeze models used for R&D")),
     el("details", { class: "rsi-extra", open: month > 0 },
       el("summary", {}, "Extra tools"),
       el("label", {}, "Policy start", slider))
@@ -322,6 +323,8 @@ async function render(page, params, simple) {
   }
 
   function update() {
+    freezeCompute.checked = compute === "freeze";
+    stopCompute.checked = compute === "stop";
     futureMonths = monthsThrough(endYear);
     month = Math.min(month, futureMonths);
     slider.max = futureMonths;

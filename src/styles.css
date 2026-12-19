@@ -292,9 +292,9 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 .rsi-plot { position: relative; cursor: crosshair; }
 .rsi-marker { position: absolute; top: 22px; bottom: 23px; border-left: 1px dashed var(--muted); pointer-events: none; }
 .rsi-sidebar { display: grid; gap: 12px; min-width: 0; }
-.rsi-controls { display: grid; gap: 8px; padding: 12px 14px; }
-.rsi-controls .control-group { display: grid; grid-template-columns: 1fr 1.15fr; color: var(--ink); }
-.rsi-controls .ctrl-select { min-width: 0; width: 100%; padding: 6px 8px; background: var(--panel); }
+.rsi-controls { display: grid; padding: 7px 14px; }
+.rsi-controls label { display: flex; align-items: center; gap: 9px; min-height: 28px; font-size: 13px; cursor: pointer; }
+.rsi-controls input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .rsi-policy .rsi-extra { margin: 0; border-top: 1px solid var(--line-soft); }
 .rsi-extra summary { padding: 9px 14px; }
 .rsi-extra label { padding: 0 14px 12px; display: flex; align-items: center; gap: 14px; white-space: nowrap; }
@@ -314,9 +314,6 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 }
 @media (max-width: 890px) {
   .rsi-layout { grid-template-columns: 1fr; }
-}
-@media (max-width: 380px) {
-  .rsi-controls .control-group { grid-template-columns: 1fr; }
 }
 @media (max-width: 480px) {
   .rsi-charts { grid-template-columns: 1fr; }
