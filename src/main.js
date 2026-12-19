@@ -29,6 +29,7 @@ async function render() {
 }
 
 themeButton.addEventListener("click", () => {
+  document.querySelector("#site-menu").hidePopover();
   localStorage.setItem("rsi-theme", darkMode() ? "light" : "dark");
   render();
 });

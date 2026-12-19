@@ -22,12 +22,20 @@
 <body>
   <header class="subbar">
     <div class="subbar-inner">
+      <h1>Recursive self-improvement</h1>
       <nav class="subtabs" aria-label="RSI models"></nav>
-      <div class="site-links">
+      <div class="view-tools"></div>
+      <button type="button" class="menu-button" aria-label="Menu" popovertarget="site-menu">
+        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M2 5h16M2 10h16M2 15h16" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        </svg>
+      </button>
+      <div id="site-menu" popover>
+        <div class="site-actions"></div>
+        <button type="button" id="theme">Dark mode</button>
         <a href="https://elasticity.institute/">Elasticity Institute</a>
         <a href="https://elasticity.institute/rsi-paper.pdf">Paper</a>
         <a href="https://github.com/elasticity-ai/rsi-dash">GitHub</a>
-        <button type="button" class="action-btn" id="theme">Dark mode</button>
       </div>
     </div>
   </header>

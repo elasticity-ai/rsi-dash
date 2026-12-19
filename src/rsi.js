@@ -170,7 +170,8 @@ const calendarDate = offset => new Date(firstYear, historyMonths + offset, 1);
 const monthLabel = offset => calendarDate(offset).toLocaleDateString("en-US", { month: "short", year: "numeric" });
 const isFactor = key => variables[key] && key !== "C";
 
-function makePlot(rows, base, key, mode, endYear, width, intervention, reference) {
+function makePlot(rows, base, key, mode, endYear, plot, intervention, reference) {
+  const { clientWidth: width, clientHeight: height } = plot;
   const eci = key === "C" && mode === "level";
   const theme = getPlotTheme();
   const y = d => d[mode][key];
@@ -203,7 +204,7 @@ function makePlot(rows, base, key, mode, endYear, width, intervention, reference
     Plot.dot(path.filter(d => y(d) != null).slice(-1), { ...line, fill: theme.ink, r: 3 }),
   ];
   return Plot.plot({
-    width, height: 155, style: plotStyle(true), marginLeft: left, marginRight: right, marginTop: 22, marginBottom: 23,
+    width, height, style: plotStyle(true), marginLeft: left, marginRight: right, marginTop: 22, marginBottom: 23,
     x: { domain: [start, end], ticks,
       tickFormat: t => String(firstYear + Math.round(t - start)), label: null, tickSize: 0 },
     y: { grid: true, label: null, tickSize: 0, ...(key === "C" ? { ticks: 4 } :
@@ -317,7 +318,7 @@ async function render(page, params, simple) {
 
   function draw() {
     for (const { key, plot, marker } of cards) {
-      plot.replaceChildren(makePlot(rows, base, key, mode, endYear, plot.clientWidth, compute !== "grow" || freezeModels ? month / 12 : null, reference), marker);
+      plot.replaceChildren(makePlot(rows, base, key, mode, endYear, plot, compute !== "grow" || freezeModels ? month / 12 : null, reference), marker);
     }
     inspect();
   }
@@ -377,7 +378,10 @@ async function render(page, params, simple) {
       replaceParams(Object.fromEntries([...Object.keys(p), "years", "end", "units", "mode", "month", "compute", "models"].map(k => [k, null])));
       page.replaceChildren();
       render(page, {}, simple);
-    }),
+    })
+  );
+  document.querySelector(".view-tools").replaceChildren(toolbar);
+  document.querySelector(".site-actions").replaceChildren(
     action("Copy link", async e => {
       const button = e.currentTarget;
       try {
@@ -386,11 +390,10 @@ async function render(page, params, simple) {
       } catch { button.textContent = "Copy from address bar"; }
       setTimeout(() => button.textContent = "Copy link", 1800);
     }),
-    action("CSV", () => download(rows, base, keys))
+    action("Download CSV", () => download(rows, base, keys))
   );
 
   page.append(el("div", { class: simple ? "rsi rsi-simple" : "rsi" },
-    el("div", { class: "rsi-row rsi-title" }, el("h1", {}, "Recursive self-improvement"), toolbar),
     el("div", { class: "rsi-layout" },
       el("div", { class: "rsi-sidebar" },
         policy,
@@ -418,15 +421,12 @@ async function render(page, params, simple) {
       el("p", {}, "CSV columns give ECI and points per year, or log changes from today and annual growth factors. Zero levels appear as gaps on log plots and −Infinity in the CSV."))
   ));
   update();
-  let width = grid.clientWidth;
   const observer = new ResizeObserver(() => {
     if (!grid.isConnected) return observer.disconnect();
-    if (grid.clientWidth !== width) {
-      width = grid.clientWidth;
-      draw();
-    }
+    if (cards.some(({ plot }) => plot.clientWidth !== plot.firstChild.clientWidth ||
+        plot.clientHeight !== plot.firstChild.clientHeight)) draw();
   });
-  observer.observe(grid);
+  for (const { plot } of cards) observer.observe(plot);
 }
 
 function defaultNotes({ first, latest, slope, initialRate }, simple) {

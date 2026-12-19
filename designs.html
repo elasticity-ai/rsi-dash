@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RSI · Design previews</title>
+  <style>
+    body { margin: 0; display: grid; grid-template-rows: auto 1fr; height: 100dvh; font: 13px system-ui, sans-serif; }
+    nav { display: flex; justify-content: center; gap: 4px; background: #181818; padding: 6px 0; }
+    a { padding: 6px 14px; color: #ccc; border-radius: 4px; text-decoration: none; }
+    a:hover { color: white; }
+    a[aria-current] { background: white; color: black; }
+    iframe { border: none; width: 100%; height: 100%; min-height: 0; }
+  </style>
+</head>
+<body>
+  <nav aria-label="Design previews">
+    <a href="#paper">A · Paper</a>
+    <a href="#timeline">B · Timeline</a>
+    <a href="#focus">C · Focus</a>
+  </nav>
+  <iframe title="Interactive RSI model" src="./"></iframe>
+  <script type="module">
+    const frame = document.querySelector("iframe");
+    const links = [...document.querySelectorAll("nav a")];
+    function choose() {
+      const current = links.find(a => a.hash === location.hash) ?? links[0];
+      for (const link of links) link.toggleAttribute("aria-current", link === current);
+      frame.contentDocument.documentElement.dataset.design = current.hash.slice(1);
+    }
+    function setup() {
+      const doc = frame.contentDocument;
+      const css = doc.createElement("link");
+      css.rel = "stylesheet";
+      css.href = "designs.css";
+      doc.head.append(css);
+      choose();
+      function prepare() {
+        const dashboard = doc.querySelector(".rsi");
+        if (!dashboard || dashboard.dataset.prepared) return;
+        dashboard.dataset.prepared = "true";
+        const charts = dashboard.querySelector(".rsi-charts");
+        const sections = [...charts.querySelectorAll("section")];
+        const picker = doc.createElement("div");
+        picker.className = "picker";
+        charts.before(picker);
+        function select(active) {
+          sections.forEach((card, i) => {
+            card.classList.toggle("selected", i === active);
+            picker.children[i].setAttribute("aria-pressed", i === active);
+          });
+        }
+        sections.forEach((card, i) => {
+          const button = doc.createElement("button");
+          button.textContent = card.querySelector("strong").lastChild.textContent;
+          button.onclick = () => select(i);
+          // Reuse the plotted trajectories so previews track every edit.
+          const plot = card.querySelector(".rsi-plot");
+          const spark = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
+          spark.setAttribute("aria-hidden", "true");
+          spark.setAttribute("preserveAspectRatio", "none");
+          button.prepend(spark);
+          function sync() {
+            spark.setAttribute("viewBox", `55 20 ${plot.clientWidth - 69} ${plot.clientHeight - 41}`);
+            spark.replaceChildren(...[...plot.querySelectorAll('[aria-label="line"] path')].map(path => path.cloneNode()));
+          }
+          new MutationObserver(sync).observe(plot, { childList: true });
+          sync();
+          picker.append(button);
+        });
+        select(0);
+        for (const [selector, title] of [[".rsi-notes", "Why these defaults?"], [".rsi-status", "Feedback"]]) {
+          const details = doc.createElement("details");
+          const summary = doc.createElement("summary");
+          summary.textContent = title;
+          details.append(summary, dashboard.querySelector(selector));
+          dashboard.querySelector(".rsi-sidebar").append(details);
+        }
+      }
+      // Each model change replaces the main page, while Reset replaces its dashboard.
+      const main = doc.querySelector("main");
+      const observer = new MutationObserver(() => {
+        if (main.firstElementChild) observer.observe(main.firstElementChild, { childList: true });
+        prepare();
+      });
+      observer.observe(main, { childList: true });
+      if (main.firstElementChild) observer.observe(main.firstElementChild, { childList: true });
+      prepare();
+    }
+    frame.addEventListener("load", setup);
+    if (frame.contentDocument?.querySelector("main") && frame.contentDocument.readyState === "complete") setup();
+    window.addEventListener("hashchange", choose);
+  </script>
+</body>
+</html>
