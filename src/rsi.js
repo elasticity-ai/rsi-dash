@@ -113,11 +113,11 @@ function diagram(p, update, simple, keys) {
 function number(x) {
   if (x === 0) return "0";
   if (Math.abs(x) >= 10000 || Math.abs(x) < 0.001) return x.toExponential(1);
-  return String(+x.toPrecision(3));
+  return Math.abs(x) >= 10 ? String(Math.round(x)) : String(+x.toPrecision(2));
 }
 
 function format(key, value, growth) {
-  if (key === "C") return value == null ? "—" : String(+value.toFixed(2));
+  if (key === "C") return value == null ? "—" : String(Math.round(value));
   if (value === undefined) return "—";
   if (value === null) return growth ? "—" : "0×";
 
@@ -172,9 +172,8 @@ const isFactor = key => variables[key] && key !== "C";
 function makePlot(rows, base, key, mode, endYear, plot, intervention, reference) {
   const { clientWidth: width, clientHeight: height } = plot;
   const eci = key === "C" && mode === "level";
-  // Reserve the same space for tick labels and the ECI endpoint in every panel.
   const left = 46;
-  const right = 60;
+  const right = 14;
   const theme = getPlotTheme();
   const y = d => d[mode][key];
   const line = { x: "t", y };
@@ -193,9 +192,6 @@ function makePlot(rows, base, key, mode, endYear, plot, intervention, reference)
   const count = Math.max(2, 1 + Math.floor(span / step));
   const ticks = Array.from({ length: count }, (_, i) => start + Math.round(i * span / (count - 1)));
   const unpaced = base.filter(d => d.t >= 0);
-  const last = rows.at(-1);
-  // A truncated simulation has no value at the selected horizon.
-  const showEndpoint = key === "C" && last?.t === end && y(last) != null;
   const marks = [
     Plot.rectX([{ x1: 0, x2: end }], { x1: "x1", x2: "x2", fill: theme.muted, fillOpacity: 0.07 }),
     Plot.ruleX(years, { className: "rsi-years", stroke: theme.grid, strokeWidth: 1 }),
@@ -207,15 +203,10 @@ function makePlot(rows, base, key, mode, endYear, plot, intervention, reference)
     eci && Plot.line(rows.filter(d => d.t <= 0), { ...line, stroke: theme.ink, curve: "step-after", strokeWidth: 2 }),
     eci && Plot.dot(reference.frontier, {
       x: d => d.month / 12, y: "eci", fill: theme.ink, r: 3.3, stroke: theme.bg,
-      title: d => `${d.model} · ${d.date} · ${d.eci} ECI`,
+      title: d => `${d.model} · ${d.date} · ${Math.round(d.eci)} ECI`,
     }),
     Plot.line(eci ? path.filter(d => d.t >= 0) : path, { ...line, stroke: theme.ink, strokeWidth: 2.3 }),
     Plot.dot(path.filter(d => y(d) != null).slice(-1), { ...line, fill: theme.ink, r: 3 }),
-    showEndpoint && Plot.text([last], {
-      ...line, className: "rsi-endpoint", textAnchor: "start", dx: 8,
-      text: d => Math.abs(y(d)) < 1000 ? format(key, y(d)) : number(y(d)),
-      fontWeight: 600, fontSize: 15, fill: theme.ink,
-    }),
   ];
   return Plot.plot({
     width, height, style: plotStyle(true), marginLeft: left, marginRight: right, marginTop: 22, marginBottom: 23,
@@ -290,6 +281,8 @@ async function render(page, params, simple) {
   const time = el("b");
   const grid = el("div", { class: "rsi-charts" });
   const graph = diagram(p, update, simple, keys);
+  const pacedECI = el("span", { "aria-label": "Paced" });
+  const unpacedECI = el("span", { class: "rsi-base", "aria-label": "Unpaced" });
   const cards = keys.map(key => {
     const [, name] = variables[key];
     const plot = el("div", { class: "rsi-plot",
@@ -299,7 +292,9 @@ async function render(page, params, simple) {
       },
       onpointerleave() { inspect(); },
     });
-    const value = el("output");
+    const value = key === "C"
+      ? el("output", { class: "rsi-comparison" }, pacedECI, unpacedECI)
+      : el("output");
     const marker = el("div", { class: "rsi-marker" });
     const title = document.createTextNode(name);
     grid.append(el("section", {},
@@ -314,6 +309,10 @@ async function render(page, params, simple) {
     const row = rows[index];
     const inspectedDate = offset === 0 ? "Today" : monthLabel(offset);
     time.textContent = month == null ? "" : inspectedDate;
+    pacedECI.textContent = format("C", row?.[mode].C);
+    unpacedECI.textContent = format("C", base[index]?.[mode].C);
+    pacedECI.title = "Paced · " + inspectedDate;
+    unpacedECI.title = "Unpaced · " + inspectedDate;
     for (const output of graph.querySelectorAll("output")) {
       const k = output.dataset.growth;
       output.textContent = row?.growth[k] == null ? "—" :
@@ -321,16 +320,22 @@ async function render(page, params, simple) {
       output.title = "Modeled growth · " + inspectedDate;
     }
     for (const { key, value, plot, marker } of cards) {
-      const suffix = key === "C" ? (mode === "growth" ? " ECI/yr" : " ECI") : mode === "growth" && row?.growth[key] != null ? "/yr" : "";
-      value.textContent = row ? format(key, row[mode][key], mode === "growth") + suffix : "—";
-      value.hidden = marker.hidden = month == null;
+      if (key !== "C") {
+        const suffix = mode === "growth" && row?.growth[key] != null ? "/yr" : "";
+        value.textContent = row ? format(key, row[mode][key], mode === "growth") + suffix : "—";
+        value.hidden = month == null;
+      }
+      marker.hidden = month == null;
       if (!marker.hidden) marker.style.left = plot.firstChild.scale("x").apply(offset / 12) + "px";
     }
   }
 
   function draw() {
     for (const { key, title, plot, marker } of cards) {
-      if (key === "C") title.textContent = mode === "growth" ? "AI capabilities (ECI/yr)" : variables.C[1];
+      if (key === "C") {
+        const unit = mode === "growth" ? "ECI/yr" : "ECI";
+        title.textContent = plot.clientWidth < 235 ? unit : `AI capabilities (${unit})`;
+      }
       plot.replaceChildren(makePlot(rows, base, key, mode, endYear, plot, compute !== "grow" || freezeModels ? month / 12 : null, reference), marker);
     }
     inspect();

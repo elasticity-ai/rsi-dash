@@ -204,7 +204,7 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 .rsi-legend { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; font-size: 12px; }
 .rsi-legend b { margin-right: auto; }
 .rsi-legend span::before { content: ""; display: inline-block; width: 22px; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
-.rsi-legend .rsi-base { color: var(--muted); }
+.rsi-base { color: var(--muted); }
 .rsi-legend .rsi-base::before { border-top-style: dashed; }
 .rsi-charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .rsi-simple .rsi-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -218,6 +218,9 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 }
 .rsi-charts section strong { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rsi-charts section output { font: 500 12px var(--font-mono); margin-left: 6px; }
+.rsi-charts section .rsi-comparison { display: flex; gap: 12px; font: 600 15px/1 var(--font-sans); font-variant-numeric: tabular-nums; }
+.rsi-comparison span { border-bottom: 2px solid; padding-bottom: 2px; }
+.rsi-comparison .rsi-base { border-bottom-style: dashed; }
 .rsi-plot { grid-column: 1 / -1; height: 154px; position: relative; cursor: crosshair; }
 .rsi-plot svg { display: block; }
 
