@@ -1,0 +1,404 @@
+import * as Plot from "@observablehq/plot";
+import { el, checkboxControl, segmentedControl, selectControl } from "./components.js";
+import { buildHash, replaceParams } from "./router.js";
+import { csv } from "d3";
+import { plotStyle, getPlotTheme } from "./theme.js";
+import { defaults, extendedDefaults, openAIReference, feedback, historyBeforeToday, simulate } from "./rsi-model.js";
+
+const openAIColor = "#10a37f";
+const scores = csv("data/openai-eci.csv");
+
+export const rsiDashboard = {
+  id: "rsi", label: "RSI", defaultTab: "model",
+  tabs: [
+    { id: "model", label: "Simple model", render: (page, params) => render(page, params, true) },
+    { id: "extended", label: "Extended model", render: (page, params) => render(page, params, false) },
+  ],
+};
+
+// Positions in the diagram's 540 × 470 coordinate space.
+const variables = {
+  A: ["Efficiency", "Algorithmic efficiency", 315, 279, "#2563eb"],
+  C: ["Capabilities", "AI capabilities (ECI)", 315, 393, "#7c3aed"],
+  R: ["R&D effort", "R&D effort", 315, 77, "#0e8877"],
+  flow: ["Improvements", "Algorithmic improvements", 315, 190, "#0284c7"],
+  L: ["R&D labor", "Human R&D labor", 77, 39, "#64748b"],
+  E: ["Experiment Compute", "Experiment Compute", 77, 130, "#b45309"],
+  K: ["Inference", "Inference compute", 77, 221, "#be4777"],
+  T: ["Training", "Training compute", 77, 347, "#b1780c"],
+  D: ["Data", "Training data", 77, 431, "#4d8528"],
+};
+const extendedKeys = ["C", "A", "R", "flow", "L", "E", "K", "T", "D"];
+const symbol = key => key === "flow" ? "Ȧ" : key;
+const simplePositions = { L: [135, 42], E: [405, 42], flow: [270, 173], A: [270, 278], C: [270, 425] };
+const simpleEdges = [
+  ["LA", "L → Ȧ", "M135 76 L223 136", 179, 106],
+  ["EA", "E → Ȧ", "M405 76 L317 136", 361, 106],
+  ["AC", "A → C", "M270 312 V388", 270, 350],
+  ["AA", "A → Ȧ", "M196 278 H110 Q98 278 98 266 V185 Q98 173 110 173 H193", 98, 225],
+  ["CA", "C → Ȧ", "M344 425 H430 Q442 425 442 413 V185 Q442 173 430 173 H347", 442, 299],
+];
+const extendedEdges = [
+  ["LR", "L → R", "M151 39 L238 63", 194, 51],
+  ["ER", "E → R", "M151 130 L238 80", 194, 105],
+  ["KR", "K → R", "M151 221 L238 99", 193, 162],
+  ["TC", "T → C", "M151 347 L238 381", 194, 364],
+  ["DC", "D → C", "M151 431 L238 406", 194, 419],
+  ["RA", "R → Ȧ", "M315 111 V153", 315, 132],
+  ["AC", "A → C", "M315 313 V356", 315, 335],
+  ["AA", "A → Ȧ", "M389 279 H435 Q445 279 445 269 V200 Q445 190 435 190 H392", 445, 235],
+  ["CR", "C → R", "M389 393 H497 Q509 393 509 381 V89 Q509 77 497 77 H392", 509, 235],
+];
+
+function position(x, y) {
+  return { left: x / 540 * 100 + "%", top: y / 470 * 100 + "%" };
+}
+
+function limits(key) {
+  if (key === "C") return [-100, 100];
+  if (key === "EA" || key === "ER" || key === "RA") return [0, 20];
+  return variables[key] ? [0.001, 25000] : [-10, 20];
+}
+
+function diagram(p, update, simple, keys) {
+  const edges = simple ? simpleEdges : extendedEdges;
+  const graph = el("div", { class: "rsi-graph" });
+  // Paths are fixed; user-supplied values only enter numeric fields.
+  graph.innerHTML = `<svg viewBox="0 0 540 470" aria-hidden="true">
+    <defs>${["#8793a6", "#8660cf"].map((color, i) => `<marker id="arrow${i}" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6Z" fill="${color}"/></marker>`).join("")}</defs>
+    ${edges.map(([id, , path]) => {
+      const core = id === "CA" || id === "CR" || id === "RA" || id === "AC";
+      return `<path d="${path}" stroke="${core ? "#8660cf" : "#8793a6"}" stroke-width="1.8" fill="none" marker-end="url(#arrow${+core})"/>`;
+    }).join("")}
+    <path d="${simple ? "M260 219 H280 L270 232Z" : "M306 229 H324 L315 240Z"}" fill="#64748b"/>
+    <text transform="translate(${simple ? "442 232" : "508 177"}) rotate(-90)" text-anchor="middle" dy="-8" fill="#8660cf" font-size="13">AI feedback</text>
+  </svg>`;
+
+  function field(key, label) {
+    const [min, max] = limits(key);
+    const input = el("input", {
+      type: "number", min, max, step: "any", "aria-label": label, title: label,
+      value: p[key],
+      oninput() {
+        if (input.value !== "" && input.validity.valid) {
+          p[key] = input.valueAsNumber;
+          update();
+        }
+      },
+      onblur() { input.value = p[key]; },
+    });
+    return input;
+  }
+
+  for (const key of keys) {
+    const [short, name, px, py, color] = variables[key];
+    const [x, y] = simple ? simplePositions[key] : [px, py];
+    const kind = ["R", "C"].includes(key) ? "extra growth" : "growth";
+    const unit = key === "C" ? "ECI/yr" : "×/yr";
+    const node = el("div", { class: "rsi-node", "data-key": key, style: position(x, y) },
+      el("strong", {}, el("i", {}, symbol(key)), short),
+      key in p ? el("div", {}, field(key, `${name} ${kind} (${unit})`), unit)
+        : el("output", { "data-growth": key, "aria-label": name + " modeled growth" }));
+    node.style.setProperty("--series", color);
+    graph.append(node);
+  }
+  for (const [key, name, , x, y] of edges) {
+    graph.append(el("div", { class: "rsi-edge", style: position(x, y) }, field(key, name + " elasticity")));
+  }
+  return graph;
+}
+
+function number(x) {
+  if (x === 0) return "0";
+  if (Math.abs(x) >= 10000 || Math.abs(x) < 0.001) return x.toExponential(1);
+  return String(+x.toPrecision(3));
+}
+
+function format(key, value, growth) {
+  if (key === "C") return value == null ? "—" : String(+value.toFixed(2));
+  if (value === undefined) return "—";
+  if (value === null) return growth ? "—" : "0×";
+
+  if (Math.abs(value) > 9) return Math.abs(value) < 690 ? Math.exp(value).toExponential(1) + "×" : "10^" + number(value / Math.LN10);
+  return number(Math.exp(value)) + "×";
+}
+
+const left = 55;
+const right = 14;
+// The simulation samples monthly. Use the current calendar month as t = 0.
+const today = new Date();
+const firstYear = 2023;
+const historyMonths = (today.getFullYear() - firstYear) * 12 + today.getMonth();
+const defaultEnd = Math.max(2028, today.getFullYear() + 1);
+const endYears = Array.from({ length: 10 }, (_, i) => today.getFullYear() + i + 1);
+const monthsThrough = year => (year - firstYear + 1) * 12 - 1 - historyMonths;
+const calendarDate = offset => new Date(firstYear, historyMonths + offset, 1);
+const monthLabel = offset => calendarDate(offset).toLocaleDateString("en-US", { month: "short", year: "numeric" });
+const isFactor = key => variables[key] && key !== "C";
+
+function makePlot(rows, base, key, mode, endYear, width, intervention, reference) {
+  const eci = key === "C" && mode === "level";
+  const color = variables[key][4];
+  const theme = getPlotTheme();
+  const growth = mode === "growth";
+  const y = d => d[mode][key];
+  const line = { x: "t", y };
+  // Include the left-hand limit at the policy date so a jump in growth
+  // is vertical and cannot affect the line during the preceding month.
+  const path = rows.slice();
+  const at = intervention == null ? -1 : path.findIndex(d => d.t === intervention);
+  if (at >= 0 && base[at]) path.splice(at, 0, base[at]);
+  const start = -historyMonths / 12;
+  // Keep both endpoint years visible when the panel is too narrow for every year.
+  const span = endYear - firstYear;
+  const count = Math.min(span + 1, Math.max(2, Math.floor((width - left - right) / 28)));
+  const ticks = Array.from({ length: count }, (_, i) => start + Math.round(i * span / (count - 1)));
+  const marks = [
+    Plot.rectX([{ x1: start, x2: 0 }], { x1: "x1", x2: "x2", fill: theme.muted, fillOpacity: 0.07 }),
+    intervention > 0 ? Plot.ruleX([intervention], { stroke: theme.muted, strokeDasharray: "2,3", strokeWidth: 1.5 }) : null,
+    !eci && Plot.ruleY([0], { stroke: theme.line }),
+    Plot.ruleX([0], { stroke: theme.ink, strokeWidth: 1.8 }),
+    Plot.text(["Today"], { x: 0, frameAnchor: "top", dy: -10, text: d => d, fontWeight: 600, fill: theme.ink }),
+    Plot.line(base.filter(d => d.t >= 0), { ...line, stroke: theme.muted, strokeDasharray: "4,4", strokeWidth: 1.5 }),
+    eci && Plot.line(rows.filter(d => d.t <= 0), { ...line, stroke: openAIColor, curve: "step-after", strokeWidth: 2 }),
+    eci && Plot.dot(reference.frontier, {
+      x: d => d.month / 12, y: "eci", fill: openAIColor, r: 3.3, stroke: theme.bg,
+      title: d => `${d.model} · ${d.date} · ${d.eci} ECI`,
+    }),
+    Plot.line(eci ? path.filter(d => d.t >= 0) : path, { ...line, stroke: color, strokeWidth: 2.3 }),
+    Plot.dot(path.filter(d => y(d) != null).slice(-1), { ...line, fill: color, r: 3 }),
+  ];
+  return Plot.plot({
+    width, height: 155, style: plotStyle(true), marginLeft: left, marginRight: right, marginTop: 22, marginBottom: 23,
+    x: { domain: [start, monthsThrough(endYear) / 12], ticks,
+      tickFormat: t => String(firstYear + Math.round(t - start)), label: null, tickSize: 0 },
+    y: { grid: true, ticks: 4, label: null, tickSize: 0, tickFormat: v => format(key, v, growth) },
+    marks: marks.filter(Boolean),
+  });
+}
+
+function download(rows, base, keys) {
+  const columns = keys.map(k => k === "C" ? "ECI" : "ln_" + symbol(k) + "_relative_to_today");
+  const lines = [["scenario", "month", "years_from_today", ...columns, ...keys.map(k => k === "C" ? "ECI_per_year" : symbol(k) + "_factor_per_year")],
+    ...[rows, base].flatMap((data, i) => data.map(d => [
+      i ? "unpaced" : "paced", monthLabel(Math.round(d.t * 12)), d.t,
+      ...keys.map(k => k === "C" ? d.level.C : d.level[k] ?? "-Infinity"),
+      ...keys.map(k => k === "C" || d.growth[k] == null ? d.growth[k] : Math.exp(d.growth[k]))
+    ]))];
+  const href = URL.createObjectURL(new Blob([lines.map(row => row.join(",")).join("\n")], { type: "text/csv" }));
+  el("a", { href, download: "rsi-scenario.csv" }).click();
+  setTimeout(() => URL.revokeObjectURL(href), 1000);
+}
+
+async function render(page, params, simple) {
+  // Preserve links to scenarios that used the full model before it had its own tab.
+  if (simple && Object.keys(params).some(k => k in extendedDefaults && !(k in defaults))) {
+    window.location.replace(buildHash("extended", params));
+    return;
+  }
+  const reference = openAIReference(await scores, today);
+  if (!page.isConnected) return;
+  const keys = simple ? ["C", "A", "flow", "L", "E"] : extendedKeys;
+  const preset = simple ? defaults : extendedDefaults;
+  const p = { ...preset };
+  for (const key of Object.keys(p)) {
+    const [min, max] = limits(key);
+    // Older shared URLs encode continuous percentages.
+    const value = Number(params[key]);
+    const n = isFactor(key) && params.units !== "x" ? Math.exp(value / 100) : value;
+    if (params[key]?.trim() && n >= min && n <= max) p[key] = n;
+  }
+  const requestedEnd = params.end ? +params.end : today.getFullYear() + Number(params.years);
+  let endYear = endYears.includes(requestedEnd) ? requestedEnd : defaultEnd;
+  let futureMonths = monthsThrough(endYear);
+  let mode = params.mode === "growth" ? "growth" : "level";
+  let rows, base;
+  let compute = ["grow", "freeze", "stop"].includes(params.compute) ? params.compute : "grow";
+  let freezeModels = params.models !== "latest";
+  let month = Number.isInteger(+params.month) && +params.month >= 0 ? Math.min(+params.month, futureMonths) : 0;
+  const date = el("output");
+  const slider = el("input", { type: "range", min: 0, max: futureMonths, value: month, "aria-label": "Months from today until pacing starts",
+    oninput() { month = +slider.value; update(); } });
+  const policy = el("section", { class: "rsi-panel rsi-policy" },
+    el("div", { class: "rsi-head rsi-row" }, el("strong", {}, "Pacing policy"), date),
+    el("div", { class: "rsi-row rsi-controls" }, slider,
+      selectControl("Experiment Compute", [
+        { label: "Keep growing", value: "grow" },
+        { label: "Freeze level", value: "freeze" },
+        { label: "Stop entirely", value: "stop" },
+      ], compute, v => { compute = v; update(); }),
+      checkboxControl("Freeze models used for R&D", freezeModels, v => { freezeModels = v; update(); }))
+  );
+  const status = el("div", { class: "rsi-status", "aria-live": "polite" });
+  const warning = el("div", { class: "rsi-warning", role: "status" });
+  const time = el("b");
+  const grid = el("div", { class: "rsi-charts" });
+  const graph = diagram(p, update, simple, keys);
+  const cards = keys.map(key => {
+    const [, name, , , color] = variables[key];
+    const plot = el("div", { class: "rsi-plot",
+      onpointermove(e) {
+        const x = e.clientX - plot.getBoundingClientRect().left;
+        inspect(Math.round((x - left) / (plot.clientWidth - left - right) * (futureMonths + historyMonths)) - historyMonths);
+      },
+      onpointerleave() { inspect(); },
+    });
+    const value = el("output");
+    const marker = el("div", { class: "rsi-marker" });
+    grid.append(el("section", {},
+      el("strong", {}, el("i", { style: { color } }, symbol(key)), name),
+      value, plot));
+    return { key, value, plot, marker };
+  });
+
+  const defaultsPanel = defaultNotes(reference, simple);
+  if (simple) grid.append(defaultsPanel);
+
+  function inspect(month) {
+    const offset = month == null ? futureMonths : Math.max(-historyMonths, Math.min(month, futureMonths));
+    const index = offset + historyMonths;
+    const row = rows[index];
+    time.textContent = offset === 0 ? "Today" : monthLabel(offset);
+    for (const output of graph.querySelectorAll("output")) {
+      const k = output.dataset.growth;
+      output.textContent = row?.growth[k] == null ? "—" :
+        format(k, row.growth[k], true) + (k === "C" ? " ECI/yr" : "/yr");
+      output.title = "Modeled growth · " + time.textContent;
+    }
+    for (const { key, value, plot, marker } of cards) {
+      const suffix = key === "C" ? (mode === "growth" ? " ECI/yr" : " ECI") : mode === "growth" && row?.growth[key] != null ? "/yr" : "";
+      value.textContent = row ? format(key, row[mode][key], mode === "growth") + suffix : "—";
+      marker.hidden = month == null;
+      marker.style.left = left + (plot.clientWidth - left - right) * (offset + historyMonths) / (futureMonths + historyMonths) + "px";
+    }
+  }
+
+  function draw() {
+    for (const { key, plot, marker } of cards) {
+      plot.replaceChildren(makePlot(rows, base, key, mode, endYear, plot.clientWidth, compute !== "grow" || freezeModels ? month / 12 : null, reference), marker);
+    }
+    inspect();
+  }
+
+  function update() {
+    futureMonths = monthsThrough(endYear);
+    month = Math.min(month, futureMonths);
+    slider.max = futureMonths;
+    slider.value = month;
+    date.textContent = month === 0 ? "Start today" : "Start in " + monthLabel(month);
+    const settings = { ...p, A: null, flow: null, end: endYear, years: null, mode, compute, models: freezeModels ? "freeze" : "latest", month };
+    const standard = { ...preset, end: defaultEnd, mode: "level", compute: "grow", models: "freeze", month: 0 };
+    for (const key in settings) if (standard[key] === settings[key]) settings[key] = null;
+    settings.units = keys.some(k => isFactor(k) && settings[k] != null) ? "x" : null;
+    replaceParams(settings);
+    const model = { ...p, initialRate: simple ? reference.initialRate : Math.log(3) };
+    const past = historyBeforeToday(model, historyMonths);
+    const missing = historyMonths - past.length;
+    // Some parameter choices have no backward solution. Keep the observed
+    // ECI history visible and leave the missing modeled values blank.
+    const gaps = Array.from({ length: missing }, (_, i) => ({
+      t: (i - historyMonths) / 12, level: {}, growth: {},
+    }));
+    const years = futureMonths / 12;
+    // Keep the observed frontier separate from the modeled log changes used by the solver.
+    function scenario(policy) {
+      return gaps.concat(past, simulate(model, years, policy)).map(row => {
+        const score = row.t < 0
+          ? reference.frontier.findLast(d => d.month <= Math.round(12 * row.t))?.eci ?? null
+          : reference.latest.eci + row.level.C;
+        return { ...row, level: { ...row.level, C: score } };
+      });
+    }
+    rows = scenario({ month, compute, freezeModels });
+    base = scenario();
+    const total = feedback(p);
+    const label = total > 1 ? "Self-sustaining acceleration" : total === 1 ? "At threshold" : "Below threshold";
+    status.replaceChildren(
+      el("div", { class: "rsi-row" }, el("strong", {}, "Unpaced feedback"), el("b", {}, label)),
+      el("div", { class: "rsi-formula" }, simple ? `${p.AA} + ${p.CA} × ${p.AC} = ` : `${p.AA} + ${p.RA} × ${p.CR} × ${p.AC} = `, el("strong", {}, +total.toPrecision(6))),
+      "Self-sustaining above 1."
+    );
+    warning.textContent = [rows, base].map((data, i) => data.length <= historyMonths + futureMonths
+      ? `${i ? "Unpaced path" : "Paced path"} stops after ${monthLabel(Math.round(data.at(-1).t * 12))}. The model diverges or exceeds numeric limits.` : "").filter(Boolean).join(" ");
+    if (past.length < historyMonths) warning.textContent += " Modeled history starts in " + monthLabel(-past.length) + " because the earlier solution is undefined.";
+    draw();
+  }
+
+  const action = (label, onclick) => el("button", { class: "action-btn", type: "button", onclick }, label);
+  const toolbar = el("div", { class: "zoom-actions" },
+    segmentedControl("", [{ label: "Levels", value: "level" }, { label: "Growth", value: "growth" }], mode, v => { mode = v; update(); }),
+    selectControl("Through", endYears.map(y => ({ label: String(y), value: y })), endYear, v => { endYear = +v; update(); }),
+    action("Reset", () => {
+      replaceParams(Object.fromEntries([...Object.keys(p), "years", "end", "units", "mode", "month", "compute", "models"].map(k => [k, null])));
+      page.replaceChildren();
+      render(page, {}, simple);
+    }),
+    action("Copy link", async e => {
+      const button = e.currentTarget;
+      try {
+        await navigator.clipboard.writeText(location.href);
+        button.textContent = "Copied";
+      } catch { button.textContent = "Copy from address bar"; }
+      setTimeout(() => button.textContent = "Copy link", 1800);
+    }),
+    action("CSV", () => download(rows, base, keys))
+  );
+
+  page.append(el("div", { class: simple ? "rsi rsi-simple" : "rsi" },
+    el("div", { class: "rsi-row rsi-title" }, el("h1", {}, "Recursive self-improvement"), toolbar),
+    el("div", { class: "rsi-layout" },
+      el("div", { class: "rsi-sidebar" },
+        policy,
+        el("section", { class: "rsi-panel" },
+          el("div", { class: "rsi-head rsi-row" }, el("strong", {}, "Model"), "Arrows show elasticities"),
+          graph, status)),
+      el("section", { class: "rsi-panel" },
+        el("div", { class: "rsi-head rsi-row" },
+          el("strong", {}, "Time series"), el("span", { class: "rsi-base" }, "Unpaced"), time),
+        warning, grid)
+    ),
+    !simple && defaultsPanel,
+    el("details", {}, el("summary", {}, "Equations and sources"),
+      el("p", {}, el("a", { href: "https://epoch.ai/benchmarks/eci" }, "Epoch AI · ECI"), " (OpenAI subset, ",
+        el("a", { href: "https://creativecommons.org/licenses/by/4.0/" }, "CC BY 4.0"), ") · ",
+        el("a", { href: "https://github.com/parkerwhitfill/epoch_RRD" }, "Ho & Whitfill · Staff and compute estimates")),
+      el("p", {}, el("a", { href: "https://elasticity.institute/rsi-paper.pdf", target: "_blank", rel: "noopener" },
+        "Cunningham et al. (2026), The Economics of Recursive Self-Improvement"), " · Figures 2–3, §4.1"),
+      el("p", {}, "Shading marks history. ECI levels show OpenAI’s best score to date. Other histories are modeled. Multiples use a log scale relative to today. Annual growth factors equal exp(g)."),
+      el("p", {}, "ε denotes a constant elasticity. Ȧ accumulates into A. Efficiency growth is Ȧ / A."),
+      el("code", {}, simple ?
+        "ECI = ECI₀ + ε(A→C) ln A\nC = exp(ECI − ECI₀)\ndA/dt = Ȧ = g_A L^ε(L→Ȧ) E^ε(E→Ȧ) C^ε(C→Ȧ) A^ε(A→Ȧ)" :
+        "ln C = g_C t + ε(A→C) ln A + ε(T→C) ln T + ε(D→C) ln D\nln R = g_R t + Σ ε(X→R) ln X  for X in {L, E, K, C}\ndA/dt = Ȧ = g_A R^ε(R→Ȧ) A^ε(A→Ȧ)"),
+      el("p", {}, "Freezing models fixes research capabilities at the policy date. Stopping experiments sets E to zero. The unpaced path keeps using new models and the original input growth rates."),
+      el("p", {}, "CSV columns give ECI and points per year, or log changes from today and annual growth factors. Zero levels appear as gaps on log plots and −Infinity in the CSV."))
+  ));
+  update();
+  let width = grid.clientWidth;
+  const observer = new ResizeObserver(() => {
+    if (!grid.isConnected) return observer.disconnect();
+    if (grid.clientWidth !== width) {
+      width = grid.clientWidth;
+      draw();
+    }
+  });
+  observer.observe(grid);
+}
+
+function defaultNotes({ first, latest, slope, initialRate }, simple) {
+  const source = (name, id) => el("a", { href: `data/openai-${id}.csv` }, name);
+  const note = (title, ...body) => el("div", {}, el("strong", {}, title), el("p", {}, body));
+  return el("aside", { class: simple ? "rsi-notes" : "rsi-notes rsi-panel" },
+    el("div", { class: "rsi-head" }, el("strong", {}, "Why these defaults?")),
+    el("div", { class: "rsi-notes-grid" },
+      note("OpenAI", source("ECI", "eci"),
+        ` rose from ${first.eci} to ${latest.eci} (${latest.model}).`),
+      simple ? note("Inputs", "2024–25 proxies · ",
+        source("staff", "staff"), " 2×, ",
+        source("R&D FLOPs", "compute"), " 4.5×.")
+      : note("Inputs", "§4.1 suggests 3× annual labor and experiment growth. Other inputs are illustrative."),
+      simple ? note("Starting pace", `Attributing all ${slope.toFixed(1)} ECI/yr to efficiency gives ${Math.exp(initialRate).toFixed(2)}×/yr at 6.5 points per log unit (§4.1).`)
+      : note("Starting pace", "§4.1 assumes efficiency triples annually and gives A and T equal slopes of 6.5."),
+      simple ? note("Elasticities", "Split 0.5 equally between L and E. Assume 0.5 self-feedback and 0.5 × 0.09 for C → Ȧ.")
+      : note("Elasticities", "Illustrative L, E and K weights of 0.45, 0.45 and 0.10. C → R uses §4.1’s rough uplift estimate.")
+    ));
+}
