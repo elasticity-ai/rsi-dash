@@ -61,7 +61,8 @@
           spark.setAttribute("preserveAspectRatio", "none");
           button.prepend(spark);
           function sync() {
-            spark.setAttribute("viewBox", `55 20 ${plot.clientWidth - 69} ${plot.clientHeight - 41}`);
+            const [left, right] = plot.firstChild.scale("x").range;
+            spark.setAttribute("viewBox", `${left} 20 ${right - left} ${plot.clientHeight - 41}`);
             spark.replaceChildren(...[...plot.querySelectorAll('[aria-label="line"] path')].map(path => path.cloneNode()));
           }
           new MutationObserver(sync).observe(plot, { childList: true });

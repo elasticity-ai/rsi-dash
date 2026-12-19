@@ -146,17 +146,18 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 .seg button[aria-pressed="true"] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px currentColor; }
 .action-btn:hover { color: var(--accent); }
 
-.rsi { max-width: 1680px; margin: auto; border-top: 1px solid var(--ink); }
-.rsi-layout { display: grid; align-items: start; grid-template-columns: 35% 1fr; gap: 36px; }
-.rsi-panel, .rsi-sidebar { min-width: 0; }
-.rsi-sidebar { padding-right: 24px; border-right: 1px solid var(--line); }
-.rsi-policy { padding-top: 12px; border-bottom: 1px solid var(--line); }
+.rsi { max-width: 1680px; margin: auto; }
+.rsi-layout { display: grid; align-items: start; grid-template-columns: 35% 1fr; gap: 16px; }
+.rsi-panel { min-width: 0; padding: 14px 16px; border: 1px solid var(--muted); }
+.rsi-panel h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.025em; }
+.rsi-sidebar { min-width: 0; display: grid; gap: 16px; }
+.rsi-controls { margin-top: 8px; }
 .rsi-controls label { display: flex; align-items: center; gap: 9px; min-height: 28px; cursor: pointer; }
 .rsi-controls input { width: 15px; height: 15px; margin: 0; accent-color: var(--ink); cursor: pointer; }
 .rsi details { font-size: 12px; color: var(--muted); }
-.rsi summary { cursor: pointer; font-weight: 500; padding: 10px 0 16px; }
+.rsi summary { cursor: pointer; font-weight: 500; padding: 10px 0 0; }
 .rsi summary:hover { color: var(--ink); }
-.rsi-extra label { display: flex; align-items: center; gap: 14px; padding-bottom: 14px; }
+.rsi-extra label { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
 .rsi-extra input { flex: 1; min-width: 0; accent-color: var(--accent); cursor: pointer; }
 .rsi-extra output { float: right; color: var(--accent); }
 .rsi-notes { border-top: 1px solid var(--line); line-height: 1.55; }
@@ -165,7 +166,7 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 .rsi-notes-grid p { margin: 2px 0 10px; }
 
 /* The diagram and its editable values share the SVG coordinate system. */
-.rsi-graph { position: relative; aspect-ratio: 540/470; max-width: 555px; margin: 20px auto; container-type: inline-size; }
+.rsi-graph { position: relative; aspect-ratio: 540/470; max-width: 555px; margin: 12px auto 16px; container-type: inline-size; }
 .rsi-graph svg { width: 100%; display: block; }
 .rsi-node, .rsi-edge { position: absolute; transform: translate(-50%, -50%); text-align: center; background: var(--panel); }
 .rsi-node {
@@ -183,15 +184,14 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 .rsi-node output { font: 500 2.85cqw/1.4 var(--font-mono); color: var(--ink); }
 .rsi-graph input {
   border: 0;
-  border-bottom: 1px solid currentColor;
-  border-radius: 0;
-  background: var(--panel);
+  border-radius: .5cqw;
+  background: #e2efff;
   width: 10cqw;
   padding: .35cqw 0;
   font: 500 2.8cqw/1.35 var(--font-mono);
   text-align: center;
   appearance: textfield;
-  color: var(--accent);
+  color: #174ca6;
 }
 .rsi-graph input::-webkit-inner-spin-button { appearance: none; }
 .rsi-graph input:hover, .rsi-graph input:focus { outline: 1px solid var(--accent); }
@@ -201,23 +201,24 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 .rsi-simple .rsi-node:is([data-key="L"], [data-key="E"]) { width: 38%; }
 .rsi:not(.rsi-simple) .rsi-node[data-key="E"] strong { font-size: 2.02cqw; }
 
-.rsi-legend { display: flex; align-items: center; gap: 20px; padding: 16px 0; font-size: 12px; }
+.rsi-legend { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; font-size: 12px; }
 .rsi-legend b { margin-right: auto; }
 .rsi-legend span::before { content: ""; display: inline-block; width: 22px; border-top: 2px solid; vertical-align: middle; margin-right: 6px; }
 .rsi-legend .rsi-base { color: var(--muted); }
 .rsi-legend .rsi-base::before { border-top-style: dashed; }
-.rsi-charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 24px; }
+.rsi-charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .rsi-simple .rsi-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.rsi-charts section { border-top: 1px solid var(--line); padding: 10px 0; min-width: 0; }
-.rsi-charts section strong { display: flex; align-items: center; font-weight: 500; }
-.rsi-charts section output {
-  display: block;
-  margin: 4px 0;
-  font: 500 26px/1.25 var(--font-sans);
-  letter-spacing: -.045em;
-  font-variant-numeric: tabular-nums;
+.rsi-charts section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border: 1px solid var(--line);
+  padding: 12px 12px 6px;
+  min-width: 0;
 }
-.rsi-plot { height: 140px; position: relative; cursor: crosshair; }
+.rsi-charts section strong { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rsi-charts section output { font: 500 12px var(--font-mono); margin-left: 6px; }
+.rsi-plot { grid-column: 1 / -1; height: 154px; position: relative; cursor: crosshair; }
 .rsi-plot svg { display: block; }
 .rsi-marker { position: absolute; top: 22px; bottom: 23px; border-left: 1px dashed var(--muted); pointer-events: none; }
 .rsi-warning:not(:empty) { background: var(--warn-bg); color: var(--warn-ink); padding: 6px 12px; }
@@ -238,7 +239,7 @@ button:focus-visible, select:focus-visible, a:focus-visible {
 }
 @media (max-width: 890px) {
   .rsi-layout { grid-template-columns: 1fr; }
-  .rsi-sidebar { padding-right: 0; border: none; }
+  .rsi-panel { padding: 12px; }
 }
 @media (max-width: 600px) {
   .subbar-inner { gap: 4px; }
@@ -247,5 +248,7 @@ button:focus-visible, select:focus-visible, a:focus-visible {
   .view-tools { order: 2; }
 }
 @media (max-width: 480px) {
+  .rsi-legend { gap: 6px 10px; }
+  .rsi-legend span::before { width: 14px; margin-right: 4px; }
   .rsi-simple .rsi-charts, .rsi-charts { grid-template-columns: 1fr; }
 }

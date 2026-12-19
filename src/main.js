@@ -1,6 +1,6 @@
 import { el } from "./components.js";
 import { parseHash, buildHash } from "./router.js";
-import { rsiDashboard } from "./rsi.js?v=paper";
+import { rsiDashboard } from "./rsi.js?v=paper2";
 
 const themeButton = document.querySelector("#theme");
 const systemDark = matchMedia("(prefers-color-scheme: dark)");

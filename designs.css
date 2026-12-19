@@ -10,11 +10,11 @@
 [data-design=timeline] .rsi-layout > .rsi-panel { border-top: 2px solid var(--ink); }
 [data-design=timeline] .rsi-charts { grid-template-columns: 1fr; gap: 0; }
 [data-design=timeline] .rsi-charts section {
-  border-top: 1px solid var(--line-soft); padding: 2px 0; display: grid;
+  border: 0; border-top: 1px solid var(--line-soft); padding: 2px 0; display: grid;
   grid-template-columns: 170px 1fr; align-content: center;
 }
-[data-design=timeline] .rsi-charts section strong { align-self: end; font-size: 12px; }
-[data-design=timeline] .rsi-charts section output { font: 500 19px var(--font-mono); }
+[data-design=timeline] .rsi-charts section strong { white-space: normal; font-size: 12px; }
+[data-design=timeline] .rsi-charts section output { grid-column: 1; margin: 0; }
 [data-design=timeline] .rsi-plot { grid-area: 1 / 2 / 3; height: 127px; min-width: 0; }
 [data-design=timeline] .rsi-charts > section:not(:last-of-type) .rsi-plot [aria-label="x-axis tick label"],
 [data-design=timeline] .rsi-charts > section:not(:first-child) .rsi-plot [aria-label="text"] { visibility: hidden; }
@@ -24,9 +24,8 @@
 [data-design=focus] .rsi-sidebar { padding: 0; border: 0; }
 [data-design=focus] .rsi-charts { grid-template-columns: 1fr; gap: 0; }
 [data-design=focus] .rsi-layout > .rsi-panel { display: flex; flex-direction: column; }
-[data-design=focus] .rsi-charts section { padding: 24px 0 12px; }
+[data-design=focus] .rsi-charts section { border: 0; padding: 24px 0 12px; }
 [data-design=focus] .rsi-charts section:not(.selected) { height: 0; overflow: hidden; padding: 0; }
-[data-design=focus] .selected output { font-size: clamp(42px, 6vw, 88px); letter-spacing: -.075em; }
 [data-design=focus] .selected strong { font-size: 18px; }
 [data-design=focus] .rsi-plot { height: clamp(250px, 43vh, 480px); }
 [data-design=focus] .rsi-plot svg { font-size: 12px !important; }

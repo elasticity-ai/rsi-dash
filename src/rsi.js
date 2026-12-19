@@ -157,8 +157,6 @@ function factorLabel(logValue) {
   return +Math.exp(logValue).toPrecision(10) + "×";
 }
 
-const left = 55;
-const right = 14;
 // The simulation samples monthly. Use the current calendar month as t = 0.
 const today = new Date();
 const firstYear = 2023;
@@ -173,6 +171,8 @@ const isFactor = key => variables[key] && key !== "C";
 function makePlot(rows, base, key, mode, endYear, plot, intervention, reference) {
   const { clientWidth: width, clientHeight: height } = plot;
   const eci = key === "C" && mode === "level";
+  const left = key === "C" ? 36 : 50;
+  const right = key === "C" ? 68 : 14;
   const theme = getPlotTheme();
   const y = d => d[mode][key];
   const line = { x: "t", y };
@@ -190,6 +190,9 @@ function makePlot(rows, base, key, mode, endYear, plot, intervention, reference)
   const count = Math.max(2, 1 + Math.floor(span / step));
   const ticks = Array.from({ length: count }, (_, i) => start + Math.round(i * span / (count - 1)));
   const unpaced = base.filter(d => d.t >= 0);
+  const last = rows.at(-1);
+  // A truncated simulation has no value at the selected horizon.
+  const showEndpoint = key === "C" && last?.t === end && y(last) != null;
   const marks = [
     Plot.rectX([{ x1: 0, x2: end }], { x1: "x1", x2: "x2", fill: theme.muted, fillOpacity: 0.07 }),
     intervention > 0 ? Plot.ruleX([intervention], { stroke: theme.muted, strokeDasharray: "2,3", strokeWidth: 1.5 }) : null,
@@ -204,6 +207,11 @@ function makePlot(rows, base, key, mode, endYear, plot, intervention, reference)
     }),
     Plot.line(eci ? path.filter(d => d.t >= 0) : path, { ...line, stroke: theme.ink, strokeWidth: 2.3 }),
     Plot.dot(path.filter(d => y(d) != null).slice(-1), { ...line, fill: theme.ink, r: 3 }),
+    showEndpoint && Plot.text([last], {
+      ...line, className: "rsi-endpoint", textAnchor: "start", dx: 8,
+      text: d => Math.abs(y(d)) < 1000 ? format(key, y(d)) : number(y(d)),
+      fontWeight: 600, fontSize: 16, fill: theme.ink,
+    }),
   ];
   return Plot.plot({
     width, height, style: plotStyle(true), marginLeft: left, marginRight: right, marginTop: 22, marginBottom: 23,
@@ -263,7 +271,8 @@ async function render(page, params, simple) {
   }
   const freezeCompute = computeCheckbox("freeze");
   const stopCompute = computeCheckbox("stop");
-  const policy = el("section", { class: "rsi-panel rsi-policy", "aria-label": "Pacing policy" },
+  const policy = el("section", { class: "rsi-panel rsi-policy", "aria-labelledby": "policy-title" },
+    el("h2", { id: "policy-title" }, "Policy"),
     el("div", { class: "rsi-controls" },
       el("label", {}, freezeCompute, "Freeze experiment compute"),
       el("label", {}, stopCompute, "Stop experiment compute"),
@@ -282,16 +291,17 @@ async function render(page, params, simple) {
     const plot = el("div", { class: "rsi-plot",
       onpointermove(e) {
         const x = e.clientX - plot.getBoundingClientRect().left;
-        inspect(Math.round((x - left) / (plot.clientWidth - left - right) * (futureMonths + historyMonths)) - historyMonths);
+        inspect(Math.round(plot.firstChild.scale("x").invert(x) * 12));
       },
       onpointerleave() { inspect(); },
     });
     const value = el("output");
     const marker = el("div", { class: "rsi-marker" });
+    const title = document.createTextNode(name);
     grid.append(el("section", {},
-      el("strong", {}, el("span", { class: "rsi-symbol" }, symbol(key)), name),
+      el("strong", {}, el("span", { class: "rsi-symbol" }, symbol(key)), title),
       value, plot));
-    return { key, value, plot, marker };
+    return { key, title, value, plot, marker };
   });
 
   function inspect(month) {
@@ -309,13 +319,14 @@ async function render(page, params, simple) {
     for (const { key, value, plot, marker } of cards) {
       const suffix = key === "C" ? (mode === "growth" ? " ECI/yr" : " ECI") : mode === "growth" && row?.growth[key] != null ? "/yr" : "";
       value.textContent = row ? format(key, row[mode][key], mode === "growth") + suffix : "—";
-      marker.hidden = month == null;
-      marker.style.left = left + (plot.clientWidth - left - right) * (offset + historyMonths) / (futureMonths + historyMonths) + "px";
+      value.hidden = marker.hidden = month == null;
+      if (!marker.hidden) marker.style.left = plot.firstChild.scale("x").apply(offset / 12) + "px";
     }
   }
 
   function draw() {
-    for (const { key, plot, marker } of cards) {
+    for (const { key, title, plot, marker } of cards) {
+      if (key === "C") title.textContent = mode === "growth" ? "AI capabilities (ECI/yr)" : variables.C[1];
       plot.replaceChildren(makePlot(rows, base, key, mode, endYear, plot, compute !== "grow" || freezeModels ? month / 12 : null, reference), marker);
     }
     inspect();
@@ -388,10 +399,10 @@ async function render(page, params, simple) {
     el("div", { class: "rsi-layout" },
       el("div", { class: "rsi-sidebar" },
         policy,
-        el("section", { class: "rsi-panel", "aria-label": "Model" }, graph),
-        modelNotes(reference, simple)),
-      el("section", { class: "rsi-panel", "aria-label": "Time series" },
-        el("div", { class: "rsi-legend" }, time,
+        el("section", { class: "rsi-panel", "aria-labelledby": "model-title" },
+          el("h2", { id: "model-title" }, "Model"), graph, modelNotes(reference, simple))),
+      el("section", { class: "rsi-panel", "aria-labelledby": "outcomes-title" },
+        el("div", { class: "rsi-legend" }, el("h2", { id: "outcomes-title" }, "Outcomes"), time,
           el("span", {}, "Paced"), el("span", { class: "rsi-base" }, "Unpaced")),
         warning, grid)
     )
